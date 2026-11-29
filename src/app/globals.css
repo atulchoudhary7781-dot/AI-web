@@ -1333,8 +1333,8 @@ html[lang="ar"] body {
   color: #ff8a8a !important;
 }
 .chat-model-menu button:hover,
-.nexus-sidebar button:hover,
-.nexus-sidebar a:hover {
+.nexus-sidebar button:hover:not(.liquid-glass-primary),
+.nexus-sidebar a:hover:not(.liquid-glass-primary) {
   background-color: #141414;
 }
 
