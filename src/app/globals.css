@@ -956,6 +956,42 @@ button, a, [role="button"] {
 .user-initial:hover {
   opacity: 0.88;
 }
+.user-menu {
+  position: relative;
+}
+.user-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 70;
+  min-width: 10.5rem;
+  padding: 0.35rem;
+  border: 1px solid #2a2a2a;
+  border-radius: 12px;
+  background: #111111;
+}
+.user-menu-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.65rem 0.75rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: none;
+}
+.user-menu-item:hover {
+  background: #1a1a1a;
+}
+.user-menu-item.logout {
+  color: #ff8a8a;
+}
 
 .input-dark {
   width: 100%;
