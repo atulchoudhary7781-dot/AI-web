@@ -3,8 +3,9 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Menu, Sparkles, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { getSessionUser, type SessionUser } from '@/lib/session'
 
 const LINKS = [
   { href: '/home', label: 'Home' },
@@ -15,9 +16,22 @@ const LINKS = [
   { href: '/help', label: 'Help' },
 ]
 
+function userInitial(user: SessionUser) {
+  const source = (user.name || user.email || 'U').trim()
+  const ch = Array.from(source)[0] || 'U'
+  return ch.toUpperCase()
+}
+
 export default function SiteHeader() {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
+  const [user, setUser] = useState<SessionUser | null>(null)
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    setUser(getSessionUser())
+    setReady(true)
+  }, [pathname])
 
   return (
     <header className="site-header sticky top-0 z-50 border-b">
@@ -50,18 +64,33 @@ export default function SiteHeader() {
         </nav>
 
         <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-2">
-          <Link
-            href="/login"
-            className="liquid-glass rounded-full px-3 py-2 text-sm font-medium text-white sm:px-3.5"
-          >
-            Login
-          </Link>
-          <Link
-            href="/signup"
-            className="liquid-glass-primary hidden rounded-full px-4 py-2 text-sm font-semibold text-black sm:inline-flex"
-          >
-            Get Started
-          </Link>
+          {ready && user ? (
+            <Link
+              href="/settings"
+              className="user-initial"
+              aria-label={`${user.name || user.email} account`}
+              title={user.name || user.email}
+            >
+              {userInitial(user)}
+            </Link>
+          ) : ready ? (
+            <>
+              <Link
+                href="/login"
+                className="liquid-glass rounded-full px-3 py-2 text-sm font-medium text-white sm:px-3.5"
+              >
+                Login
+              </Link>
+              <Link
+                href="/signup"
+                className="liquid-glass-primary hidden rounded-full px-4 py-2 text-sm font-semibold text-black sm:inline-flex"
+              >
+                Get Started
+              </Link>
+            </>
+          ) : (
+            <span className="h-9 w-9" aria-hidden />
+          )}
           <button
             className="flex h-11 w-11 items-center justify-center rounded-xl text-white lg:hidden"
             onClick={() => setOpen((v) => !v)}
@@ -85,13 +114,15 @@ export default function SiteHeader() {
                 {link.label}
               </Link>
             ))}
-            <Link
-              href="/signup"
-              onClick={() => setOpen(false)}
-              className="liquid-glass-primary mt-1 rounded-xl px-3 py-2.5 text-center text-sm font-semibold text-black sm:hidden"
-            >
-              Get Started
-            </Link>
+            {!user && (
+              <Link
+                href="/signup"
+                onClick={() => setOpen(false)}
+                className="liquid-glass-primary mt-1 rounded-xl px-3 py-2.5 text-center text-sm font-semibold text-black sm:hidden"
+              >
+                Get Started
+              </Link>
+            )}
           </div>
         </div>
       )}

@@ -937,6 +937,26 @@ button, a, [role="button"] {
   cursor: not-allowed;
 }
 
+.user-initial {
+  display: inline-flex;
+  height: 2.25rem;
+  width: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #000000;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+.user-initial:hover {
+  opacity: 0.88;
+}
+
 .input-dark {
   width: 100%;
   background: #111111;
