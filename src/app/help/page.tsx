@@ -38,139 +38,162 @@ export default function HelpPage() {
   }, [query, cat])
 
   return (
-    <div className="page-shell">
+    <div className="page-shell min-h-screen">
       <SiteHeader />
-      <main className="mx-auto max-w-6xl px-3 py-8 sm:px-4 sm:py-14">
-        <div className="mb-8 text-center sm:mb-10">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-orange-600 shadow-glow-cyan">
-            <HelpCircle className="h-7 w-7 text-white" />
+      <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:py-12">
+        <div className="mb-8 text-center">
+          <div className="liquid-glass-primary mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-2xl sm:h-14 sm:w-14">
+            <HelpCircle className="h-6 w-6" />
           </div>
-          <h1 className="font-display text-2xl font-bold text-white sm:text-4xl">
-            Welcome to <span className="gradient-text-nexus">NEXUS AI Support</span>
-          </h1>
-          <p className="mx-auto mt-3 max-w-2xl text-sm text-slate-400 sm:text-base">
-            Find answers to common questions, browse documentation, or reach the support team.
+          <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">Help</h1>
+          <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">
+            Answers, chat, or a request — same NEXUS AI, simple black.
           </p>
-          <div className="relative mx-auto mt-6 max-w-xl">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+          <label className="relative mx-auto mt-6 block max-w-xl">
+            <span className="sr-only">Search help</span>
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search for answers…"
-              className="w-full rounded-xl border border-amber-300/50 bg-black/40 py-3 pl-14 pr-4 text-base text-white outline-none placeholder:text-slate-400 focus:border-amber-300 focus:shadow-[0_0_0_3px_rgba(0,229,255,0.12)]"
+              className="input-dark with-icon"
             />
-          </div>
+          </label>
         </div>
 
-        <section className="mb-10">
-          <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-white">
-            <span>⭐</span> Contact Options
-          </h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <article className="rounded-2xl border border-amber-300/20 bg-[#0f172a]/70 p-5">
-              <div className="mb-3 flex items-center gap-2 text-amber-200">
-                <MessageCircle className="h-5 w-5" />
-                <h3 className="font-semibold">Live Chat</h3>
+        <section className="mb-8">
+          <h2 className="mb-3 text-lg font-semibold text-white">Contact</h2>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <article className="liquid-panel rounded-2xl p-4">
+              <div className="mb-2 flex items-center gap-2 text-white">
+                <MessageCircle className="h-4 w-4" />
+                <h3 className="text-sm font-semibold">Live chat</h3>
               </div>
-              <p className="text-sm text-slate-400">Chat with our support team in real-time.</p>
-              <p className="mt-2 text-xs text-emerald-400">● Available · ~5 min response</p>
-              <Link href="/chat" className="mt-3 inline-flex text-sm font-medium text-amber-300 hover:underline">
-                Start Chat ↗
+              <p className="text-sm text-slate-400">Ask in the product, any time.</p>
+              <Link href="/chat" className="mt-3 inline-block text-sm font-medium text-white underline underline-offset-2">
+                Open Chat
               </Link>
             </article>
-            <article className="rounded-2xl border border-amber-300/20 bg-[#0f172a]/70 p-5">
-              <div className="mb-3 flex items-center gap-2 text-amber-200">
-                <Mail className="h-5 w-5" />
-                <h3 className="font-semibold">Email Support</h3>
+            <article className="liquid-panel rounded-2xl p-4">
+              <div className="mb-2 flex items-center gap-2 text-white">
+                <Mail className="h-4 w-4" />
+                <h3 className="text-sm font-semibold">Email</h3>
               </div>
-              <p className="text-sm text-slate-400">Send us an email anytime.</p>
-              <p className="mt-2 text-xs text-emerald-400">● Available · ~24 hour response</p>
-              <a href="mailto:support@nexusai.app" className="mt-3 inline-flex text-sm font-medium text-amber-300 hover:underline">
-                support@nexusai.app ↗
+              <p className="text-sm text-slate-400">Write us anytime.</p>
+              <a href="mailto:support@nexusai.app" className="mt-3 inline-block text-sm font-medium text-white underline underline-offset-2">
+                support@nexusai.app
               </a>
             </article>
-            <article className="rounded-2xl border border-emerald-400/20 bg-[#0f172a]/70 p-5">
-              <div className="mb-3 flex items-center gap-2 text-emerald-300">
-                <BookOpen className="h-5 w-5" />
-                <h3 className="font-semibold">Documentation</h3>
+            <article className="liquid-panel rounded-2xl p-4">
+              <div className="mb-2 flex items-center gap-2 text-white">
+                <BookOpen className="h-4 w-4" />
+                <h3 className="text-sm font-semibold">Articles</h3>
               </div>
-              <p className="text-sm text-slate-400">Browse our help articles.</p>
-              <p className="mt-2 text-xs text-emerald-400">● Available · Instant access</p>
-              <a href="#faq" className="mt-3 inline-flex text-sm font-medium text-emerald-400 hover:underline">
-                View Docs ↗
+              <p className="text-sm text-slate-400">Common questions below.</p>
+              <a href="#faq" className="mt-3 inline-block text-sm font-medium text-white underline underline-offset-2">
+                View FAQs
               </a>
             </article>
           </div>
         </section>
 
-        <section id="faq" className="mb-12">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold text-white">Frequently Asked Questions</h2>
-            <div className="flex flex-wrap gap-2">
-              {CATS.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => setCat(c)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium ${
-                    cat === c
-                      ? 'bg-cyan-400/15 text-amber-200 ring-1 ring-cyan-400/30'
-                      : 'bg-white/5 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
+        <section id="faq" className="mb-8">
+          <h2 className="mb-3 text-lg font-semibold text-white">Frequently asked questions</h2>
+          <div className="mb-3 flex flex-wrap gap-2">
+            {CATS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => {
+                  setCat(c)
+                  setOpen(0)
+                }}
+                className={`min-h-11 rounded-full px-3.5 text-sm font-medium ${
+                  cat === c
+                    ? 'liquid-glass-primary text-black'
+                    : 'border border-[#2a2a2a] bg-[#111111] text-white'
+                }`}
+              >
+                {c}
+              </button>
+            ))}
           </div>
-          <div className="divide-y divide-white/8 overflow-hidden rounded-2xl border border-white/10 bg-[#0b1020]/70">
+          <div className="liquid-panel divide-y divide-[#2a2a2a] overflow-hidden rounded-2xl">
             {items.map((item, i) => {
               const isOpen = open === i
               return (
                 <div key={item.q}>
                   <button
+                    type="button"
                     onClick={() => setOpen(isOpen ? null : i)}
-                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left"
+                    className="flex min-h-12 w-full items-center justify-between gap-4 px-4 py-3 text-left sm:px-5"
                   >
                     <span className="text-sm font-medium text-white">{item.q}</span>
-                    <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${isOpen ? 'rotate-180' : ''}`} />
+                    <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 ${isOpen ? 'rotate-180' : ''}`} />
                   </button>
-                  {isOpen && <p className="px-5 pb-4 text-sm leading-relaxed text-slate-400">{item.a}</p>}
+                  {isOpen ? (
+                    <p className="px-4 pb-4 text-sm leading-relaxed text-slate-400 sm:px-5">{item.a}</p>
+                  ) : null}
                 </div>
               )
             })}
-            {items.length === 0 && (
-              <p className="px-5 py-8 text-center text-sm text-slate-500">No matching articles. Try another search.</p>
-            )}
+            {items.length === 0 ? (
+              <p className="px-5 py-8 text-center text-sm text-slate-400">No matching articles. Try another search.</p>
+            ) : null}
           </div>
         </section>
 
-        <section className="rounded-2xl border border-white/10 bg-[#0b1020]/70 p-6">
-          <h2 className="text-lg font-semibold text-white">Submit a Request</h2>
+        <section className="liquid-panel rounded-2xl p-5 sm:p-8">
+          <h2 className="text-lg font-semibold text-white">Submit a request</h2>
           <p className="mt-1 text-sm text-slate-400">Can’t find what you’re looking for? Let us know.</p>
           {sent ? (
-            <p className="mt-6 rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+            <p className="mt-5 rounded-xl border border-[#2a2a2a] bg-[#111111] px-4 py-3 text-sm text-white">
               Request sent. We’ll reply to {email || 'your inbox'} soon.
             </p>
           ) : (
             <form
-              className="mt-5 grid gap-4 sm:grid-cols-2"
+              className="mt-5 space-y-4"
               onSubmit={(e) => {
                 e.preventDefault()
                 setSent(true)
               }}
             >
-              <input className="input-dark" placeholder="e.g. Atul Choudhary" value={name} onChange={(e) => setName(e.target.value)} required />
-              <input className="input-dark" type="email" placeholder="e.g. atul@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
-              <textarea
-                className="input-dark min-h-28 sm:col-span-2"
-                placeholder="How can we help?"
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                required
-              />
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-white">Name</span>
+                <input
+                  className="input-dark"
+                  placeholder="Your name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  autoComplete="name"
+                  required
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-white">Email</span>
+                <input
+                  className="input-dark"
+                  type="email"
+                  placeholder="you@email.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  required
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-white">Message</span>
+                <textarea
+                  className="input-dark min-h-28 rounded-2xl"
+                  placeholder="How can we help?"
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  required
+                />
+              </label>
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-300 to-orange-500 px-5 py-2.5 text-sm font-semibold text-slate-950 sm:col-span-2"
+                className="liquid-glass-primary flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold text-black"
               >
                 <Send className="h-4 w-4" />
                 Send request
