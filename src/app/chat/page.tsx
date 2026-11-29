@@ -14,6 +14,7 @@ interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
   timestamp: Date
+  fileName?: string
 }
 
 interface ChatSession {
@@ -21,6 +22,67 @@ interface ChatSession {
   title: string
   date: Date
   messages: ChatMessage[]
+}
+
+function titleFrom(messages: ChatMessage[]) {
+  const first = messages.find((item) => item.role === 'user' && item.content.trim())
+  if (!first) return 'New Chat'
+  const text = first.content.trim().replace(/\s+/g, ' ')
+  return text.length > 42 ? `${text.slice(0, 42)}…` : text
+}
+
+function hydrateMessages(raw: unknown): ChatMessage[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .map((item, index) => {
+      if (!item || typeof item !== 'object') return null
+      const row = item as Record<string, unknown>
+      const role = row.role === 'assistant' ? 'assistant' : 'user'
+      const content = typeof row.content === 'string' ? row.content : ''
+      if (!content.trim()) return null
+      return {
+        id: String(row.id || `m-${index}`),
+        role,
+        content,
+        timestamp: row.timestamp ? new Date(String(row.timestamp)) : new Date(),
+        fileName: typeof row.fileName === 'string' ? row.fileName : undefined,
+      } satisfies ChatMessage
+    })
+    .filter((item): item is ChatMessage => Boolean(item))
+}
+
+function loadSessions(): ChatSession[] {
+  const read = (key: string) => {
+    try {
+      const raw = localStorage.getItem(key)
+      if (!raw) return []
+      const parsed = JSON.parse(raw)
+      if (!Array.isArray(parsed)) return []
+      return parsed
+        .map((row: Record<string, unknown>, index: number) => ({
+          id: String(row.id || `c-${index}`),
+          title: String(row.title || 'New Chat'),
+          date: new Date(String(row.date || row.updatedAt || row.createdAt || Date.now())),
+          messages: hydrateMessages(row.messages),
+        }))
+        .filter((row: ChatSession) => row.id)
+    } catch {
+      return []
+    }
+  }
+  const current = read('nexus_sessions')
+  if (current.length) return current.slice(0, 50)
+  return read('nexus-chat-history').slice(0, 50)
+}
+
+function storeMessages(messages: ChatMessage[]): ChatMessage[] {
+  return messages.map((item) => ({
+    id: item.id,
+    role: item.role,
+    content: item.content,
+    timestamp: item.timestamp,
+    fileName: item.fileName,
+  }))
 }
 
 interface User {
@@ -41,6 +103,7 @@ export default function ChatPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [user, setUser] = useState<User | null>(null)
+  const [historyReady, setHistoryReady] = useState(false)
 
   const canChat = isLoggedIn || chatCount < MAX_FREE_CHATS
 
@@ -58,21 +121,22 @@ export default function ChatPage() {
   }, [])
 
   useEffect(() => {
-    if (!isLoggedIn) return
-    const savedSessions = localStorage.getItem('nexus_sessions')
-    if (!savedSessions) return
-    try {
-      setSessions(JSON.parse(savedSessions))
-    } catch {
-      /* ignore bad cache */
+    if (!isLoggedIn) {
+      setHistoryReady(false)
+      return
     }
+    setSessions(loadSessions())
+    setHistoryReady(true)
   }, [isLoggedIn])
 
   useEffect(() => {
-    if (isLoggedIn && sessions.length > 0) {
-      localStorage.setItem('nexus_sessions', JSON.stringify(sessions))
+    if (!isLoggedIn || !historyReady) return
+    try {
+      localStorage.setItem('nexus_sessions', JSON.stringify(sessions.slice(0, 50)))
+    } catch {
+      /* quota */
     }
-  }, [sessions, isLoggedIn])
+  }, [sessions, isLoggedIn, historyReady])
 
   const handleLogin = (userData: User) => {
     saveSessionUser(userData)
@@ -125,13 +189,41 @@ export default function ChatPage() {
 
   const handleSelectSession = useCallback((id: string) => {
     setActiveSessionId(id)
+    setChatEpoch((value) => value + 1)
     setSidebarOpen(false)
   }, [])
 
   const handleDeleteSession = useCallback((id: string) => {
     setSessions((prev) => prev.filter((session) => session.id !== id))
-    setActiveSessionId((current) => (current === id ? null : current))
+    setActiveSessionId((current) => {
+      if (current !== id) return current
+      setChatEpoch((value) => value + 1)
+      return null
+    })
   }, [])
+
+  const persistMessages = useCallback((msgs: ChatMessage[]) => {
+    if (!isLoggedIn) return
+    setActiveSessionId((currentId) => {
+      const id = currentId || (msgs.length ? `c-${Date.now()}` : null)
+      if (!id) return currentId
+      setSessions((prev) => {
+        const stored = storeMessages(msgs)
+        const title = titleFrom(msgs)
+        const exists = prev.some((session) => session.id === id)
+        if (exists) {
+          return prev.map((session) =>
+            session.id === id
+              ? { ...session, messages: stored, title: msgs.length ? title : session.title }
+              : session
+          )
+        }
+        if (!stored.length) return prev
+        return [{ id, title, date: new Date(), messages: stored }, ...prev].slice(0, 50)
+      })
+      return id
+    })
+  }, [isLoggedIn])
 
   return (
     <div className="nexus-shell">
@@ -217,6 +309,8 @@ export default function ChatPage() {
             onToggleSidebar={() => setSidebarOpen((open) => !open)}
             onNewChat={handleNewChat}
             sessionId={activeSessionId || undefined}
+            initialMessages={sessions.find((session) => session.id === activeSessionId)?.messages || []}
+            onMessagesChange={persistMessages}
             isLoggedIn={isLoggedIn}
             canChat={canChat}
             onGuestMessageSent={handleGuestMessageSent}

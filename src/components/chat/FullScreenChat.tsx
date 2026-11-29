@@ -25,6 +25,8 @@ interface FullScreenChatProps {
   onToggleSidebar?: () => void
   onNewChat?: () => void
   sessionId?: string
+  initialMessages?: ChatMessage[]
+  onMessagesChange?: (messages: ChatMessage[]) => void
   isLoggedIn?: boolean
   canChat?: boolean
   onLoginRequired?: () => void
@@ -90,8 +92,10 @@ export default function FullScreenChat({
   onLoginRequired,
   onGuestMessageSent,
   userEmail,
+  initialMessages = [],
+  onMessagesChange,
 }: FullScreenChatProps) {
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [messages, setMessages] = useState<ChatMessage[]>(() => initialMessages)
   const [inputValue, setInputValue] = useState('')
   const [isTyping, setIsTyping] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
@@ -116,6 +120,10 @@ export default function FullScreenChat({
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, isTyping])
+
+  useEffect(() => {
+    onMessagesChange?.(messages)
+  }, [messages, onMessagesChange])
 
   useEffect(() => {
     return () => {

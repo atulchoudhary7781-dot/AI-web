@@ -232,7 +232,7 @@ export default function Sidebar({
                 </div>
                 
                 <div className="space-y-1">
-                  {sessions.slice(0, 8).map((session) => (
+                  {sessions.map((session) => (
                     <ChatSessionItem
                       key={session.id}
                       session={session}
@@ -381,8 +381,16 @@ function ChatSessionItem({
 }) {
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={onSelect}
-      className={`group flex items-center gap-2.5 px-3 py-2.5 rounded-xl cursor-pointer transition-all duration-200 ${
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onSelect()
+        }
+      }}
+      className={`group flex w-full items-center gap-2.5 px-3 py-2.5 rounded-xl cursor-pointer text-left transition-all duration-200 ${
         isActive
           ? 'liquid-glass text-amber-100'
           : 'text-gray-400 hover:text-white'
