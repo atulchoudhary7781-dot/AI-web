@@ -164,8 +164,8 @@ export async function searchWeb(query: string, timeZone: string): Promise<Search
 
 export function formatSearchContext(hits: SearchHit[], nowIso: string): string {
   if (!hits.length) return ''
-  const lines = hits.map((hit, i) => {
-    return `${i + 1}. ${hit.title}\n   ${hit.snippet}\n   Source: ${hit.source} — ${hit.url}`
+  const lines = hits.slice(0, 5).map((hit, i) => {
+    return `${i + 1}. ${hit.title} — ${hit.source}`
   })
   return [
     `LIVE WEB SEARCH is always on. Results fetched ${nowIso}:`,

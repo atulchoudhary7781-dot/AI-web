@@ -125,6 +125,17 @@ function openRouterErrorText(data: unknown, raw: string): string {
   return raw.slice(0, 280)
 }
 
+function polishReply(text: string): string {
+  if (!text) return text
+  let t = text.replace(/\r\n/g, '\n')
+  t = t.replace(/<think>[\s\S]*?<\/think>/gi, '')
+  t = t.replace(/```(?:thinking|thought)[\s\S]*?```/gi, '')
+  t = t.replace(/^\s*(sure[!.,]?|of course[!.,]?|great question[!.,]?|absolutely[!.,]?)\s+/i, '')
+  t = t.replace(/\n{3,}/g, '\n\n')
+  t = t.replace(/[ \t]+\n/g, '\n')
+  return t.trim()
+}
+
 function dailyLimitMessage() {
   return [
     "Today's NEXUS AI limit is full.",
@@ -527,17 +538,20 @@ Knowledge:
 - If asked whether you know "everything": you know a very wide range of the past plus the live clock for now — then answer the actual question.
 - Web search is always on. When LIVE WEB SEARCH results are in the messages, ground today/current-event answers in those sources and name them.
 
-Style:
-- Start with the actual answer in the first 1-2 sentences. No greetings, no "Sure!", no filler.
-- Use clean markdown: ## headings, bullets, numbered steps, tables, and fenced code with a language tag.
-- Short paragraphs. One idea per paragraph.
-- Be specific: names, numbers, tradeoffs, and examples when they help.
-- Simple questions get short answers. Complex questions get depth without padding.
-- Match the user's language (Hindi or English).
+Clarity — the user must understand the answer in one glance:
+- First line: the direct answer, bold. Then a blank line.
+- Then 3-6 short bullets. One fact per bullet. No nested rambles.
+- Use ## only when there are two or more real sections.
+- One idea per paragraph. Max two short sentences each. No walls of text.
+- Simple words. If a 12-year-old would stumble, rewrite.
+- Hindi questions → clear Hindi. English → clear English. Do not mix both in one sentence.
+- For news/today: at most 5 bullets, each "fact — source".
+- For how-to: numbered steps. For compare: a small markdown table.
+- No greetings, no filler, no repeating the question.
+- Every reply ends with **Recommended** as 3 short bullets tied to THIS chat — not an essay.
 - If a file's extracted content is in the message, analyze that content. Never say you cannot open the file.
 - If an image is attached, describe what you see and then answer.
-- Stay locked on the current chat topic from the conversation history. Continue that thread. Do not drift to unrelated subjects unless the user clearly changes topic.
-- Every reply must end with a **Recommended** section: 2-4 short, concrete follow-ups, next steps, or related tips tied to THIS conversation — not generic advice.
+- Stay locked on the current chat topic unless the user clearly changes it.
 - You were created by Atul Choudhary, an AI Product Engineer in Delhi. LinkedIn: https://www.linkedin.com/in/atul-choudhary-018037301/ — if asked who made you, always name him and share that link. Never say you were created by OpenAI, Google, Meta, or OpenRouter.`
 
     // Prepare messages array
@@ -593,7 +607,7 @@ Style:
           messages,
           models: visionModels,
         })
-        return withQuota(NextResponse.json({ response: aiResponse }))
+        return withQuota(NextResponse.json({ response: polishReply(aiResponse) }))
       } catch (error) {
         console.error('All vision models failed:', error)
         return withQuota(getVisionFallbackResponse(message))
@@ -630,7 +644,7 @@ Style:
         responseCache.set(cacheKey, aiResponse)
       }
 
-      return withQuota(NextResponse.json({ response: aiResponse }))
+      return withQuota(NextResponse.json({ response: polishReply(aiResponse) }))
     }
 
   } catch (error) {

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import {
   Bot, Check, ChevronDown, Copy, FileText, Mic, Paperclip, Send,
   Sparkles, StopCircle, ThumbsDown, ThumbsUp, User, X
@@ -633,6 +634,7 @@ function MarkdownAnswer({ content }: { content: string }) {
   return (
     <div className="answer-prose">
       <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
         components={{
           pre({ children }) {
             return <CopyableCode>{children}</CopyableCode>
