@@ -3,17 +3,12 @@
 import React, { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { 
-  Mail, Lock, Eye, EyeOff, User, Sparkles, 
-  ArrowRight, Check, Loader2, AlertCircle, CheckCircle
-} from 'lucide-react'
+import { Check, Eye, EyeOff, Loader2, Sparkles } from 'lucide-react'
 import SiteHeader from '@/components/layout/SiteHeader'
 import { saveSessionUser } from '@/lib/session'
 
 export default function SignupPage() {
   const router = useRouter()
-  
-  // Form State
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -23,46 +18,48 @@ export default function SignupPage() {
   const [error, setError] = useState('')
   const [agreedToTerms, setAgreedToTerms] = useState(false)
 
-  // Password Strength Checker
-  const getPasswordStrength = (pwd: string) => {
-    if (!pwd) return { score: 0, label: '', color: '' }
-    if (pwd.length < 6) return { score: 1, label: 'Too short', color: 'bg-red-500', textColor: 'text-red-400' }
-    if (pwd.length < 8) return { score: 2, label: 'Weak', color: 'bg-orange-500', textColor: 'text-orange-400' }
-    
-    let score = 2
-    if (/[A-Z]/.test(pwd)) score++
-    if (/[0-9]/.test(pwd)) score++
-    if (/[^A-Za-z0-9]/.test(pwd)) score++
+  const strength = !password
+    ? 0
+    : (password.length >= 6 ? 1 : 0) +
+      (password.length >= 8 ? 1 : 0) +
+      (/[A-Z]/.test(password) ? 1 : 0) +
+      (/[0-9]/.test(password) ? 1 : 0)
 
-    if (score === 2) return { score, label: 'Fair', color: 'bg-yellow-500', textColor: 'text-yellow-400' }
-    if (score === 3) return { score, label: 'Good', color: 'bg-cyan-500', textColor: 'text-cyan-400' }
-    return { score: 4, label: 'Strong', color: 'bg-green-500', textColor: 'text-green-400' }
-  }
-
-  const passwordStrength = getPasswordStrength(password)
-
-  // Handle Signup Submit
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
 
-    // Validation
-    if (!name.trim()) { setError('Name is required'); return }
-    if (!email.trim()) { setError('Email is required'); return }
-    if (!email.includes('@')) { setError('Please enter a valid email address'); return }
-    if (!password || password.length < 6) { setError('Password must be at least 6 characters'); return }
-    if (password !== confirmPassword) { setError('Passwords do not match'); return }
-    if (!agreedToTerms) { setError('You must agree to the terms and conditions'); return }
+    if (!name.trim()) {
+      setError('Name is required')
+      return
+    }
+    if (!email.trim()) {
+      setError('Email is required')
+      return
+    }
+    if (!email.includes('@')) {
+      setError('Please enter a valid email address')
+      return
+    }
+    if (!password || password.length < 6) {
+      setError('Password must be at least 6 characters')
+      return
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match')
+      return
+    }
+    if (!agreedToTerms) {
+      setError('Please confirm you understand NEXUS AI can make mistakes')
+      return
+    }
 
     setIsLoading(true)
-
     try {
-      await new Promise(resolve => setTimeout(resolve, 1500))
-      
-      saveSessionUser({ name, email })
-      
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      saveSessionUser({ name: name.trim(), email: email.trim() })
       router.push('/home')
-    } catch (err) {
+    } catch {
       setError('Failed to create account')
     } finally {
       setIsLoading(false)
@@ -70,101 +67,64 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="page-shell">
-    <SiteHeader />
-    <div className="min-h-[calc(100dvh-4rem)] flex items-center justify-center p-3 sm:p-4 relative overflow-x-hidden py-8 sm:py-12">
-      
-      {/* Background Effects */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        {/* Gradient Orbs */}
-        <div className="absolute -top-40 -right-40 w-96 h-96 bg-amber-500/10 rounded-full blur-[150px]" />
-        <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-orange-500/10 rounded-full blur-[150px]" />
-        
-        {/* Grid Pattern */}
-        <div 
-          className="absolute inset-0 opacity-[0.02]"
-          style={{
-            backgroundImage: `linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)`,
-            backgroundSize: '60px 60px'
-          }}
-        />
-      </div>
-
-      {/* Main Card */}
-      <div className="relative z-10 w-full max-w-md">
-        <div className="liquid-panel rounded-2xl sm:rounded-3xl p-5 sm:p-8 md:p-10">
-          
-          {/* Logo */}
-          <Link href="/home" className="flex justify-center mb-8 group">
-            <div className="liquid-glass-primary w-16 h-16 rounded-2xl flex items-center justify-center group-hover:scale-105 transition-all duration-300">
-              <Sparkles className="w-8 h-8 text-white" />
-            </div>
+    <div className="page-shell min-h-screen">
+      <SiteHeader />
+      <main className="mx-auto flex w-full max-w-md flex-col justify-center px-4 py-8 sm:py-12">
+        <div className="liquid-panel rounded-2xl p-5 sm:p-8">
+          <Link
+            href="/home"
+            className="liquid-glass-primary mx-auto mb-6 flex h-12 w-12 items-center justify-center rounded-2xl sm:h-14 sm:w-14"
+            aria-label="NEXUS AI home"
+          >
+            <Sparkles className="h-5 w-5" />
           </Link>
-          
-          {/* Header */}
-          <div className="text-center mb-8">
-            <h1 className="text-3xl font-bold text-white mb-3 tracking-tight">
-              Create Account
-            </h1>
-            <p className="text-gray-400 text-base">
-              Join NEXUS AI and experience the future of AI
-            </p>
-          </div>
 
-          {/* Error Message */}
+          <h1 className="text-center text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            Create account
+          </h1>
+          <p className="mt-2 text-center text-sm text-slate-400">
+            Free · 30 chats a day after you join
+          </p>
+
           {error && (
-            <div className="flex items-center gap-3 p-4 rounded-xl bg-red-500/10 border border-red-500/20 mb-6 animate-fade-in">
-              <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0" />
-              <p className="text-red-400 text-sm">{error}</p>
-            </div>
+            <p
+              className="mt-5 rounded-xl border border-[#3a1a1a] bg-[#1a0a0a] px-4 py-3 text-sm text-red-400"
+              role="alert"
+            >
+              {error}
+            </p>
           )}
 
-          {/* Signup Form */}
-          <form onSubmit={handleSignup} className="space-y-4">
-            
-            {/* Name Field */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider ml-1">
-                Full Name
-              </label>
-              <div className="relative">
-                <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 pointer-events-none" />
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Atul Choudhary"
-                  required
-                  className="input-dark with-icon"
-                />
-              </div>
-            </div>
+          <form onSubmit={handleSignup} className="mt-6 space-y-4">
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium text-white">Name</span>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Your name"
+                required
+                autoComplete="name"
+                className="input-dark"
+              />
+            </label>
 
-            {/* Email Field */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider ml-1">
-                Email Address
-              </label>
-              <div className="relative">
-                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 pointer-events-none" />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="e.g. atul@email.com"
-                  required
-                  className="input-dark with-icon"
-                />
-              </div>
-            </div>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium text-white">Email</span>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@email.com"
+                required
+                autoComplete="email"
+                className="input-dark"
+              />
+            </label>
 
-            {/* Password Field */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider ml-1">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 pointer-events-none" />
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium text-white">Password</span>
+              <span className="relative block">
                 <input
                   type={showPassword ? 'text' : 'password'}
                   value={password}
@@ -172,143 +132,90 @@ export default function SignupPage() {
                   placeholder="At least 6 characters"
                   required
                   minLength={6}
-                  className="input-dark with-icon with-icon-right"
+                  autoComplete="new-password"
+                  className="input-dark with-icon-right"
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 transition-colors"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-slate-400"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
-              </div>
-              
-              {/* Password Strength Indicator */}
-              {password && (
-                <div className="space-y-2 mt-3 pl-1">
-                  <div className="flex gap-1.5">
-                    {[1, 2, 3, 4].map((level) => (
-                      <div
-                        key={level}
-                        className={`h-1.5 flex-1 rounded-full transition-all duration-300 ${
-                          level <= passwordStrength.score ? passwordStrength.color : 'bg-white/[0.08]'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <p className={`text-xs ${passwordStrength.textColor} font-medium`}>
-                    Password strength: {passwordStrength.label}
-                  </p>
-                </div>
-              )}
-            </div>
+              </span>
+              {password ? (
+                <span className="mt-2 flex gap-1" aria-hidden>
+                  {[1, 2, 3, 4].map((n) => (
+                    <span
+                      key={n}
+                      className={`h-1 flex-1 rounded-full ${n <= strength ? 'bg-white' : 'bg-[#2a2a2a]'}`}
+                    />
+                  ))}
+                </span>
+              ) : null}
+            </label>
 
-            {/* Confirm Password Field */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider ml-1">
-                Confirm Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 pointer-events-none" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter your password"
-                  required
-                  className="input-dark with-icon with-icon-right"
-                />
-                {confirmPassword && confirmPassword === password && (
-                  <CheckCircle className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-green-400" />
-                )}
-              </div>
-            </div>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium text-white">Confirm password</span>
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Type it again"
+                required
+                autoComplete="new-password"
+                className="input-dark"
+              />
+            </label>
 
-            {/* Terms Agreement */}
-            <div className="flex items-start gap-3 p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] mt-2">
+            <div className="flex w-full items-start gap-3 rounded-xl border border-[#2a2a2a] bg-[#111111] px-3 py-3">
               <button
                 type="button"
-                onClick={() => setAgreedToTerms(!agreedToTerms)}
-                className={`mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all flex-shrink-0 ${
-                  agreedToTerms 
-                    ? 'bg-gradient-to-r from-violet-500 to-purple-600 border-transparent' 
-                    : 'border-white/20 hover:border-white/40'
+                onClick={() => setAgreedToTerms((v) => !v)}
+                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
+                  agreedToTerms ? 'border-white bg-white' : 'border-[#555] bg-black'
                 }`}
+                aria-pressed={agreedToTerms}
+                aria-label="Confirm you understand NEXUS AI can make mistakes"
               >
-                {agreedToTerms && <Check className="w-3 h-3 text-white" />}
+                {agreedToTerms ? <Check className="h-3 w-3 text-black" /> : null}
               </button>
-              <span className="text-xs text-gray-400 leading-relaxed">
-                I agree to the{' '}
-                <Link href="/terms" className="text-amber-300 hover:text-amber-200 font-medium transition-colors">Terms of Service</Link>
-                {' '}and{' '}
-                <Link href="/privacy" className="text-amber-300 hover:text-amber-200 font-medium transition-colors">Privacy Policy</Link>
-              </span>
+              <p className="text-sm leading-5 text-slate-400">
+                I understand{' '}
+                <Link href="/accuracy" className="font-medium text-white underline underline-offset-2">
+                  NEXUS AI can make mistakes
+                </Link>
+                . Check important info.
+              </p>
             </div>
 
-            {/* Submit Button */}
             <button
               type="submit"
               disabled={isLoading || !agreedToTerms}
-              className="liquid-glass-primary w-full py-3.5 text-black font-bold text-base rounded-xl disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="liquid-glass-primary mt-1 flex h-12 w-full items-center justify-center rounded-full text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-70"
             >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  Creating Account...
-                </>
-              ) : (
-                <>
-                  Create Account
-                  <Sparkles className="w-5 h-5" />
-                </>
-              )}
+              {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Create account'}
             </button>
           </form>
 
-          {/* Login Link */}
-          <p className="mt-8 text-center text-sm text-gray-400">
+          <p className="mt-6 text-center text-sm text-slate-400">
             Already have an account?{' '}
-            <Link
-              href="/login"
-              className="font-bold text-amber-300 hover:text-amber-200 transition-all"
-            >
-              Sign In
+            <Link href="/login" className="font-semibold text-white underline underline-offset-2">
+              Log in
             </Link>
           </p>
         </div>
 
-        {/* Benefits Section */}
-        <div className="mt-6 p-6 rounded-2xl bg-gradient-to-br from-violet-500/[0.08] to-transparent border border-white/[0.06]">
-          <div className="flex items-center gap-2 mb-4">
-            <svg className="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" />
-            </svg>
-            <p className="text-xs font-semibold text-gray-300 uppercase tracking-wider">Why join NEXUS AI?</p>
-          </div>
-          
-          <div className="grid grid-cols-1 gap-3">
-            {[
-              { text: 'Chat history saved automatically', icon: '✓' },
-              { text: 'Access from any device, anywhere', icon: '✓' },
-              { text: 'Personalized AI experience', icon: '✓' },
-              { text: 'Priority support & early features', icon: '✓' }
-            ].map((item, i) => (
-              <div key={i} className="flex items-center gap-3 text-sm text-gray-400">
-                <span className={`w-5 h-5 flex items-center justify-center rounded-full text-xs font-bold ${
-                  i === 0 ? 'bg-green-500/20 text-green-400' :
-                  i === 1 ? 'bg-cyan-500/20 text-cyan-400' :
-                  i === 2 ? 'bg-purple-500/20 text-purple-400' :
-                  'bg-pink-500/20 text-pink-400'
-                }`}>
-                  {item.icon}
-                </span>
-                <span>{item.text}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
+        <p className="mt-5 text-center text-sm text-slate-400">
+          Or{' '}
+          <Link href="/chat" className="font-medium text-white underline underline-offset-2">
+            continue as guest
+          </Link>
+          {' · '}
+          6 chats a day
+        </p>
+      </main>
     </div>
   )
 }
