@@ -242,6 +242,7 @@ button, a, [role="button"] {
 
 .site-header {
   padding-top: env(safe-area-inset-top, 0px);
+  overflow: visible;
 }
 .site-header-bar {
   display: grid;
@@ -255,6 +256,7 @@ button, a, [role="button"] {
   column-gap: 0.5rem;
   padding-left: 0.75rem;
   padding-right: 0.75rem;
+  overflow: visible;
 }
 @media (min-width: 640px) {
   .site-header-bar { height: 4rem; }
@@ -991,6 +993,57 @@ button, a, [role="button"] {
 }
 .user-menu-item.logout {
   color: #ff8a8a;
+}
+
+.page-shell .input-dark {
+  border-radius: 12px;
+  min-height: 44px;
+}
+.answer-prose {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.answer-prose table {
+  display: block;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 640px) {
+  .site-header-bar {
+    column-gap: 0.35rem;
+    padding-left: 0.55rem;
+    padding-right: 0.55rem;
+  }
+  .user-initial {
+    height: 2.5rem;
+    width: 2.5rem;
+  }
+  .user-menu-item {
+    min-height: 44px;
+  }
+  .user-menu-panel {
+    min-width: 11rem;
+    max-width: min(16rem, calc(100vw - 1.25rem));
+  }
+  .page-shell .liquid-panel {
+    padding: 1rem;
+  }
+  .page-shell main {
+    min-width: 0;
+  }
+  .page-shell main a.rounded-full {
+    min-height: 44px;
+  }
+  .recommend-chip {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 380px) {
+  .site-header-bar .font-display {
+    font-size: 0.8125rem;
+  }
 }
 
 .input-dark {

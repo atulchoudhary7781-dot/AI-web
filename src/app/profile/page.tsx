@@ -267,7 +267,7 @@ export default function ProfilePage() {
                   type="button"
                   onClick={handleSaveProfile}
                   disabled={isSaving}
-                  className="px-8 py-3  text-white font-semibold rounded-xl disabled:opacity-70"
+                  className="liquid-glass-primary px-8 py-3 text-black font-semibold rounded-xl disabled:opacity-70"
                 >
                   {isSaving ? 'Saving…' : 'Save Changes'}
                 </button>
