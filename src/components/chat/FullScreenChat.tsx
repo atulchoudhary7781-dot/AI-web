@@ -775,12 +775,21 @@ function MessageBubble({
 
 function TypingIndicator() {
   return (
-    <div className="mx-auto flex w-full max-w-[720px] items-start gap-3 animate-fade-in">
-      <div className="liquid-glass-primary flex h-8 w-8 items-center justify-center rounded-full">
-        <Bot className="h-4 w-4 text-white" />
+    <div className="think-row mx-auto flex w-full max-w-[720px] items-center gap-3">
+      <div className="think-orb" aria-hidden>
+        <span className="think-ring" />
+        <span className="think-glow" />
+        <div className="liquid-glass-primary think-face">
+          <Bot className="think-bot h-4 w-4" />
+        </div>
       </div>
-      <p className="pt-1.5 text-sm font-medium tracking-wide text-amber-200">
+      <p className="think-label">
         Thinking
+        <span className="think-wave" aria-hidden>
+          <span />
+          <span />
+          <span />
+        </span>
       </p>
     </div>
   )

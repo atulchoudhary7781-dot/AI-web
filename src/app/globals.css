@@ -635,6 +635,107 @@ button, a, [role="button"] {
 .animate-bounce-dot:nth-child(2) { animation-delay: 0.18s; }
 .animate-bounce-dot:nth-child(3) { animation-delay: 0.36s; }
 
+@keyframes think-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes think-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+@keyframes think-glow {
+  0%, 100% { opacity: 0.25; transform: scale(1); }
+  50% { opacity: 0.7; transform: scale(1.18); }
+}
+@keyframes think-bot {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(8deg); }
+}
+@keyframes think-label {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+@keyframes think-wave {
+  0%, 70%, 100% { transform: translateY(0); opacity: 0.25; }
+  35% { transform: translateY(-4px); opacity: 1; }
+}
+
+.think-row { min-height: 2.25rem; }
+.think-orb {
+  position: relative;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+}
+.think-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  background: conic-gradient(from 180deg, transparent 0 62%, #ffffff 100%);
+  animation: think-spin 1.05s linear infinite;
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+}
+.think-glow {
+  position: absolute;
+  inset: 2px;
+  border-radius: 999px;
+  background: #ffffff;
+  animation: think-glow 1.6s ease-in-out infinite;
+  pointer-events: none;
+}
+.think-face {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  animation: think-breathe 1.6s ease-in-out infinite;
+}
+.think-bot {
+  color: #000000;
+  animation: think-bot 1.6s ease-in-out infinite;
+}
+.think-label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  animation: think-label 1.6s ease-in-out infinite;
+}
+.think-wave {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 10px;
+}
+.think-wave span {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: #ffffff;
+  animation: think-wave 1.05s ease-in-out infinite;
+}
+.think-wave span:nth-child(2) { animation-delay: 0.14s; }
+.think-wave span:nth-child(3) { animation-delay: 0.28s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .think-ring,
+  .think-glow,
+  .think-face,
+  .think-bot,
+  .think-label,
+  .think-wave span {
+    animation: none !important;
+  }
+}
+
 .navbar-glass {
   border-bottom: 1px solid #2a2a2a;
 }
