@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import Link from 'next/link'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
@@ -590,7 +591,7 @@ export default function FullScreenChat({
             )}
           </div>
           <p className="chat-disclaimer">
-            Nexus is AI and can make mistakes.
+            <Link href="/accuracy">Nexus is AI and can make mistakes.</Link>
           </p>
         </div>
       </div>

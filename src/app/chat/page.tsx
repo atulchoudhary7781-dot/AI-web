@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Crown, LogIn, LogOut, Menu, Plus, Sparkles, X } from 'lucide-react'
+import Link from 'next/link'
+import { Crown, LogIn, Menu, Sparkles, X } from 'lucide-react'
 import { clearSessionUser, getSessionUser, saveSessionUser } from '@/lib/session'
 import Sidebar from '@/components/chat/Sidebar'
 import FullScreenChat from '@/components/chat/FullScreenChat'
@@ -188,34 +189,15 @@ export default function ChatPage() {
             </button>
           </div>
 
-          <a
-            href="/pricing"
-            className="nexus-topbar-center liquid-glass hidden h-10 items-center gap-1.5 rounded-full px-4 text-xs font-bold text-white sm:inline-flex"
-          >
-            <Crown className="h-3.5 w-3.5 text-yellow-300" />
-            PRO
-          </a>
-
           <div className="nexus-topbar-right">
             {isLoggedIn ? (
-              <>
-                <button
-                  type="button"
-                  onClick={handleNewChat}
-                  className="liquid-glass inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm text-white sm:px-4"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span className="hidden sm:inline">New Chat</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="liquid-glass inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm text-red-300 sm:px-4"
-                >
-                  <LogOut className="h-4 w-4" />
-                  <span className="hidden sm:inline">Logout</span>
-                </button>
-              </>
+              <Link
+                href="/pricing"
+                className="liquid-glass inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-bold text-white sm:px-4"
+              >
+                <Crown className="h-3.5 w-3.5 text-yellow-300" />
+                PRO
+              </Link>
             ) : (
               <button
                 type="button"

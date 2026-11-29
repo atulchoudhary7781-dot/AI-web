@@ -494,6 +494,14 @@ button, a, [role="button"] {
   font-size: 11px;
   color: #c4c4c4;
 }
+.chat-disclaimer a {
+  color: #c4c4c4;
+  text-decoration: none;
+}
+.chat-disclaimer a:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
 @media (max-height: 700px) {
   .chat-hero-card p:last-child { -webkit-line-clamp: 1; }
 }
