@@ -11,6 +11,8 @@
 <p align="center">
   <a href="https://ai-web-rho-fawn.vercel.app">Open app</a>
   ·
+  <a href="#workflow">Workflow</a>
+  ·
   <a href="#features">Features</a>
   ·
   <a href="#quick-start">Quick start</a>
@@ -23,6 +25,20 @@
 NEXUS AI is a production chat product. It is built to feel fast, stay on topic, and work on every device — from a first-time guest to a signed-in daily user.
 
 **Live:** [ai-web-rho-fawn.vercel.app](https://ai-web-rho-fawn.vercel.app)
+
+## Workflow
+
+<p align="center">
+  <img src="docs/nexus-workflow.gif" width="920" alt="NEXUS AI workflow — ask, think, search, answer, next" />
+</p>
+
+A question moves through the product in five beats:
+
+1. **Ask** — type in chat, as a guest or signed in
+2. **Think** — the indicator is in motion, not a static label
+3. **Search** — live web plus the real clock for that place
+4. **Answer** — bold first line, short bullets, no fluff
+5. **Next** — Recommended chips send on tap
 
 ## Features
 
