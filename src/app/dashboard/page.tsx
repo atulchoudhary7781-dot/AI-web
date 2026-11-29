@@ -2,12 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import {
-  ArrowUpRight,
-  Clock,
-  RefreshCw,
-  Sparkles,
-} from 'lucide-react'
+import { ArrowUpRight, Clock } from 'lucide-react'
 import SiteHeader from '@/components/layout/SiteHeader'
 import { getSessionUser, type SessionUser } from '@/lib/session'
 import { browserTimeZone, dateKeyInZone } from '@/lib/localDay'
@@ -117,12 +112,18 @@ export default function DashboardPage() {
 
   useEffect(() => {
     refresh()
+    const tickClock = window.setInterval(() => setNow(new Date()), 1000)
+    const tickData = window.setInterval(refresh, 4000)
+    const onFocus = () => refresh()
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
+    return () => {
+      window.clearInterval(tickClock)
+      window.clearInterval(tickData)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onFocus)
+    }
   }, [refresh])
-
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000)
-    return () => window.clearInterval(id)
-  }, [])
 
   const loggedIn = Boolean(user)
   const maxToday = loggedIn ? LOGGED_IN_CHATS_PER_DAY : GUEST_MAX
@@ -186,35 +187,16 @@ export default function DashboardPage() {
     <div className="page-shell min-h-screen">
       <SiteHeader />
       <main className="mx-auto w-full max-w-6xl px-3 py-5 sm:px-4 sm:py-8 md:px-8">
-        <div className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-bold text-white sm:text-3xl">Token usage</h1>
-            <p className="mt-1 text-sm text-gray-400">
-              {loggedIn ? `Live for ${user?.name || user?.email}` : 'Guest view — login to keep chats'}
-            </p>
-            <p className="mt-2 flex items-center gap-2 text-sm text-white">
-              <Clock className="h-4 w-4 text-gray-400" />
-              <span className="tabular-nums">{clock}</span>
-              <span className="text-gray-500">· {tz}</span>
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={refresh}
-              className="liquid-glass inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm text-white"
-            >
-              <RefreshCw className="h-4 w-4" />
-              Refresh
-            </button>
-            <Link
-              href="/chat"
-              className="liquid-glass-primary inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-black"
-            >
-              <Sparkles className="h-4 w-4" />
-              Open Chat
-            </Link>
-          </div>
+        <div className="mb-6 min-w-0 sm:mb-8">
+          <h1 className="text-2xl font-bold text-white sm:text-3xl">Token usage</h1>
+          <p className="mt-1 text-sm text-gray-400">
+            {loggedIn ? `Live for ${user?.name || user?.email}` : 'Guest view — login to keep chats'}
+          </p>
+          <p className="mt-2 flex items-center gap-2 text-sm text-white">
+            <Clock className="h-4 w-4 text-gray-400" />
+            <span className="tabular-nums">{clock}</span>
+            <span className="text-gray-500">· {tz}</span>
+          </p>
         </div>
 
         <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
