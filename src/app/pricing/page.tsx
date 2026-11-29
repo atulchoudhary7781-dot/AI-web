@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Building2, Check, ChevronDown, Clock, Crown, Lock, Sparkles, X } from 'lucide-react'
 import SiteHeader from '@/components/layout/SiteHeader'
+import { getSessionUser } from '@/lib/session'
 
 type Currency = 'USD' | 'INR' | 'EUR' | 'GBP' | 'AED' | 'JPY'
 type Period = 'monthly' | 'yearly'
@@ -130,9 +131,11 @@ function detectCurrency(): Currency {
 export default function PricingPage() {
   const [period, setPeriod] = useState<Period>('monthly')
   const [currency, setCurrency] = useState<Currency>('USD')
+  const [loggedIn, setLoggedIn] = useState(false)
 
   useEffect(() => {
     setCurrency(detectCurrency())
+    setLoggedIn(Boolean(getSessionUser()))
   }, [])
 
   const setCur = (next: Currency) => {
@@ -147,9 +150,12 @@ export default function PricingPage() {
       PLANS.map((plan) => {
         const month = period === 'yearly' ? plan.usdMonth * yearlyFactor : plan.usdMonth
         const yearSave = plan.usdMonth * 12 - plan.usdMonth * yearlyFactor * 12
+        if (plan.id === 'free' && loggedIn) {
+          return { ...plan, month, yearSave, href: '/chat', cta: 'Open Chat' }
+        }
         return { ...plan, month, yearSave }
       }),
-    [period],
+    [period, loggedIn],
   )
 
   return (
