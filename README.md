@@ -32,13 +32,53 @@ NEXUS AI is a production chat product. It is built to feel fast, stay on topic, 
   <img src="docs/nexus-workflow.gif" width="920" alt="NEXUS AI workflow — ask, think, search, answer, next" />
 </p>
 
-A question moves through the product in five beats:
+Every turn follows the same path. The diagram loops through it.
 
-1. **Ask** — type in chat, as a guest or signed in
-2. **Think** — the indicator is in motion, not a static label
-3. **Search** — live web plus the real clock for that place
-4. **Answer** — bold first line, short bullets, no fluff
-5. **Next** — Recommended chips send on tap
+```mermaid
+flowchart LR
+  A[Ask] --> B[Think]
+  B --> C[Search]
+  C --> D[Answer]
+  D --> E[Next]
+  E -->|tap a chip| A
+```
+
+### 1. Ask
+
+- Open **Chat** from Home. On a phone the brand stays left, Login stays right, and the prompt sits at the bottom — tap the box and the keypad opens.
+- Type a question, paste an error, or upload a document / spreadsheet.
+- **Guest:** 6 chats a day. **Signed in:** 30 chats per UTC day.
+- After login or account create, header Login + Get Started become a small **letter circle** (first letter of the name).
+- A Recommended chip is already a full question. Mouse tap / click **sends** it.
+
+### 2. Think
+
+- While the reply is built you see motion: a spinning ring, a pulse, and a three-dot wave.
+- It is not a frozen icon or a static “Thinking” label.
+
+### 3. Search
+
+- **Today / news / latest / current** always uses live web search. There is no user toggle.
+- Time and date use **your** zone. If you name another city or country, that place’s clock is used — never a model-guessed time.
+- History questions are answered. The app does not refuse the past because of a cutoff.
+
+### 4. Answer
+
+- **Bold first line.** Then short bullets. No filler.
+- Stays on topic: writing, code, research, or the file you uploaded.
+- Same shape on phone, tablet, and desktop. All text stays readable on black.
+
+### 5. Next
+
+- Up to six Recommended follow-ups under the reply. Tap one and it sends as the next message.
+- The letter circle opens a dropdown: **Profile** and **Logout**.
+- **Profile** holds Profile, Current Plan, Account Info, Danger Zone, and Security.
+- **Settings** keeps language and notifications only.
+
+| Who | Daily cap | Header |
+| :--- | :--- | :--- |
+| Guest | 6 | Login · Get Started |
+| Signed in | 30 / UTC | Letter circle → Profile · Logout |
 
 ## Features
 
@@ -59,7 +99,8 @@ A question moves through the product in five beats:
 | `/chat` | Full-screen AI chat |
 | `/pricing` | Plans |
 | `/login` · `/signup` | Account |
-| `/settings` · `/profile` | Preferences |
+| `/settings` | Language and notifications |
+| `/profile` | Plan, account, security |
 | `/help` | FAQ |
 | `/dashboard` | Overview |
 

@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 OUT = Path(__file__).with_name("nexus-workflow.gif")
-W, H = 920, 400
+W, H = 920, 520
 BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
 MUTED = (168, 168, 168)
@@ -17,19 +17,48 @@ DIM = (88, 88, 88)
 LINE = (36, 36, 36)
 CARD = (10, 10, 10)
 CARD_ON = (18, 18, 18)
+EDGE = (42, 42, 42)
 
 STEPS = [
-    ("ASK", "You type"),
-    ("THINK", "It moves"),
-    ("SEARCH", "Live web"),
-    ("ANSWER", "Clear reply"),
-    ("NEXT", "Tap to send"),
+    ("ASK", "Type or tap"),
+    ("THINK", "In motion"),
+    ("SEARCH", "Web + clock"),
+    ("ANSWER", "Bold + bullets"),
+    ("NEXT", "Chip sends"),
 ]
 N = len(STEPS)
-FRAMES = 75
+FRAMES = 90
 HOLD = FRAMES // N
 FONT_REG = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+
+CAPTIONS = [
+    (
+        "01  Ask",
+        "Type, paste code, or upload a file. Guests get 6 chats a day.",
+        "Login or signup raises the cap to 30 per UTC day.",
+    ),
+    (
+        "02  Think",
+        "A spinning ring, pulse, and wave while the reply is built.",
+        "Thinking is never a frozen icon or a static label.",
+    ),
+    (
+        "03  Search",
+        "Today, news, and latest always hit live web search.",
+        "Name a city and that place’s clock is used — not a guess.",
+    ),
+    (
+        "04  Answer",
+        "First line is bold. Then short bullets. No filler.",
+        "Writing, code, research, and files all come back this way.",
+    ),
+    (
+        "05  Next",
+        "Recommended chips under the reply send on tap.",
+        "The letter circle opens Profile and Logout.",
+    ),
+]
 
 
 def font(path: str, size: int) -> ImageFont.FreeTypeFont:
@@ -69,7 +98,7 @@ def card_boxes() -> list[tuple[int, int, int, int]]:
     gap = 38
     total = N * cw + (N - 1) * gap
     x0 = (W - total) // 2
-    y0 = 118
+    y0 = 108
     return [(x0 + i * (cw + gap), y0, x0 + i * (cw + gap) + cw, y0 + ch) for i in range(N)]
 
 
@@ -137,7 +166,6 @@ ICONS = (draw_ask, draw_think, draw_search, draw_answer, draw_next)
 def frame(i: int) -> Image.Image:
     img = Image.new("RGB", (W, H), BLACK)
     d = ImageDraw.Draw(img)
-    t = i / FRAMES
     step = (i // HOLD) % N
     local = (i % HOLD) / HOLD
     boxes = card_boxes()
@@ -148,11 +176,14 @@ def frame(i: int) -> Image.Image:
     bw = d.textlength(brand, font=bf)
     group = 26 + 12 + bw
     gx = (W - group) / 2
-    spark(d, gx + 13, 42, 13, WHITE)
-    d.text((gx + 32, 28), brand, font=bf, fill=WHITE)
+    spark(d, gx + 13, 36, 13, WHITE)
+    d.text((gx + 32, 22), brand, font=bf, fill=WHITE)
     title = "How a question becomes an answer"
     tw = d.textlength(title, font=font(FONT_REG, 15))
-    d.text(((W - tw) / 2, 64), title, font=font(FONT_REG, 15), fill=MUTED)
+    d.text(((W - tw) / 2, 58), title, font=font(FONT_REG, 15), fill=MUTED)
+    kicker = "Guest or account  ·  every device  ·  live web"
+    kw = d.textlength(kicker, font=font(FONT_REG, 12))
+    d.text(((W - kw) / 2, 80), kicker, font=font(FONT_REG, 12), fill=DIM)
 
     y_line = boxes[0][1] + 58
     d.line((mids[0][0] + 40, y_line, mids[-1][0] - 40, y_line), fill=LINE, width=2)
@@ -168,21 +199,24 @@ def frame(i: int) -> Image.Image:
 
     for n, box in enumerate(boxes):
         on = n == step
-        glow_t = 0.55 + 0.45 * math.sin(local * math.pi) if on else 0
         if on:
             gbox = (box[0] - 6, box[1] - 6, box[2] + 6, box[3] + 6)
-            rounded(d, gbox, 22, outline=mix(BLACK, WHITE, 0.22 + 0.2 * glow_t), width=2)
+            rounded(d, gbox, 22, outline=mix(BLACK, WHITE, 0.28 + 0.2 * math.sin(local * math.pi)), width=2)
         rounded(
             d,
             box,
             18,
             fill=CARD_ON if on else CARD,
-            outline=WHITE if on else (42, 42, 42),
+            outline=WHITE if on else EDGE,
             width=2 if on else 1,
         )
+        badge = f"0{n + 1}"
+        bfont = font(FONT_BOLD, 10)
+        bx = box[0] + 12
+        by = box[1] + 10
+        d.text((bx, by), badge, font=bfont, fill=WHITE if on else DIM)
         cx = (box[0] + box[2]) / 2
-        icon_y = box[1] + 58
-        ICONS[n](d, cx, icon_y, local, on)
+        ICONS[n](d, cx, box[1] + 58, local, on)
         label = STEPS[n][0]
         lf = font(FONT_BOLD, 13)
         lw = d.textlength(label, font=lf)
@@ -192,34 +226,43 @@ def frame(i: int) -> Image.Image:
         sw = d.textlength(sub, font=sf)
         d.text((cx - sw / 2, box[3] - 28), sub, font=sf, fill=WHITE if on else DIM)
 
-    captions = [
-        "Type in chat. Guest or signed in.",
-        "Thinking is in motion — not a static label.",
-        "Live web plus the real clock for that place.",
-        "Bold first line. Short bullets. No fluff.",
-        "Recommended chips send on tap.",
-    ]
-    cap = captions[step]
-    cf = font(FONT_REG, 14)
-    cw = d.textlength(cap, font=cf)
-    d.text(((W - cw) / 2, 348), cap, font=cf, fill=WHITE)
+    panel = (48, 292, W - 48, 456)
+    rounded(d, panel, 18, fill=CARD, outline=EDGE, width=1)
+    head, line1, line2 = CAPTIONS[step]
+    hf = font(FONT_BOLD, 16)
+    bf1 = font(FONT_REG, 14)
+    d.text((72, 312), head, font=hf, fill=WHITE)
+    d.text((72, 348), line1, font=bf1, fill=MUTED)
+    d.text((72, 372), line2, font=bf1, fill=MUTED)
 
-    d.rectangle((W / 2 - 36, 378, W / 2 + 36, 380), fill=(48, 48, 48))
+    dots_y = 422
+    gap = 22
+    total = N * 10 + (N - 1) * (gap - 10)
+    dx0 = (W - total) / 2
+    for n in range(N):
+        x = dx0 + n * gap
+        on = n == step
+        r = 5 if on else 3.5
+        d.ellipse((x - r, dots_y - r, x + r, dots_y + r), fill=WHITE if on else EDGE)
+        if n < N - 1:
+            d.line((x + 8, dots_y, x + gap - 8, dots_y), fill=EDGE, width=1)
+
+    bar_x, bar_w = 72, W - 144
+    d.rectangle((bar_x, 478, bar_x + bar_w, 481), fill=EDGE)
+    filled = bar_w * ((step + local) / N)
+    d.rectangle((bar_x, 478, bar_x + filled, 481), fill=WHITE)
     return img
 
 
 def main() -> None:
     frames = [frame(i) for i in range(FRAMES)]
-    palette = frames[0].quantize(colors=40, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-    out = []
-    for f in frames:
-        q = f.quantize(colors=40, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE, palette=palette)
-        out.append(q)
+    palette = frames[0].quantize(colors=48, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    out = [f.quantize(colors=48, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE, palette=palette) for f in frames]
     out[0].save(
         OUT,
         save_all=True,
         append_images=out[1:],
-        duration=70,
+        duration=80,
         loop=0,
         optimize=True,
         disposal=2,
