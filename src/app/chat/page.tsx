@@ -33,22 +33,22 @@ function titleFrom(messages: ChatMessage[]) {
 
 function hydrateMessages(raw: unknown): ChatMessage[] {
   if (!Array.isArray(raw)) return []
-  return raw
-    .map((item, index) => {
-      if (!item || typeof item !== 'object') return null
-      const row = item as Record<string, unknown>
-      const role = row.role === 'assistant' ? 'assistant' : 'user'
-      const content = typeof row.content === 'string' ? row.content : ''
-      if (!content.trim()) return null
-      return {
-        id: String(row.id || `m-${index}`),
-        role,
-        content,
-        timestamp: row.timestamp ? new Date(String(row.timestamp)) : new Date(),
-        fileName: typeof row.fileName === 'string' ? row.fileName : undefined,
-      } satisfies ChatMessage
-    })
-    .filter((item): item is ChatMessage => Boolean(item))
+  const out: ChatMessage[] = []
+  raw.forEach((item, index) => {
+    if (!item || typeof item !== 'object') return
+    const row = item as Record<string, unknown>
+    const content = typeof row.content === 'string' ? row.content : ''
+    if (!content.trim()) return
+    const message: ChatMessage = {
+      id: String(row.id || `m-${index}`),
+      role: row.role === 'assistant' ? 'assistant' : 'user',
+      content,
+      timestamp: row.timestamp ? new Date(String(row.timestamp)) : new Date(),
+    }
+    if (typeof row.fileName === 'string' && row.fileName) message.fileName = row.fileName
+    out.push(message)
+  })
+  return out
 }
 
 function loadSessions(): ChatSession[] {
