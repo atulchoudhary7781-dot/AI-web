@@ -207,7 +207,7 @@ export default function Sidebar({
 
                 <SidebarButton
                   icon={<LayoutDashboard className="w-4 h-4" />}
-                  label="Dashboard"
+                  label={t.dashboard}
                   active={false}
                   onClick={() => { router.push('/dashboard'); onClose(); }}
                 />

@@ -188,7 +188,7 @@ export default function DashboardPage() {
       <main className="mx-auto w-full max-w-6xl px-3 py-5 sm:px-4 sm:py-8 md:px-8">
         <div className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <h1 className="text-2xl font-bold text-white sm:text-3xl">Dashboard</h1>
+            <h1 className="text-2xl font-bold text-white sm:text-3xl">Token usage</h1>
             <p className="mt-1 text-sm text-gray-400">
               {loggedIn ? `Live for ${user?.name || user?.email}` : 'Guest view — login to keep chats'}
             </p>
