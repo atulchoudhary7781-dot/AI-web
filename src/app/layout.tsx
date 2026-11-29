@@ -4,11 +4,12 @@ import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { I18nProvider } from "@/lib/i18n";
+import { UiLangProvider } from "@/lib/uiLang";
 import AppFrame from "@/components/intro/AppFrame";
 
 const inter = Inter({
   variable: "--font-inter",
-  subsets: ["latin"],
+  subsets: ["latin", "latin-ext"],
   display: "swap",
 });
 
@@ -51,10 +52,12 @@ export default function RootLayout({
       >
         <ThemeProvider>
           <I18nProvider>
-            <AppFrame>
-              {children}
-              <Toaster />
-            </AppFrame>
+            <UiLangProvider>
+              <AppFrame>
+                {children}
+                <Toaster />
+              </AppFrame>
+            </UiLangProvider>
           </I18nProvider>
         </ThemeProvider>
       </body>

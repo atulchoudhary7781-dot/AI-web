@@ -16,7 +16,7 @@ export function needsLiveWeb(message: string): boolean {
   ) {
     return false
   }
-  return /\b(today|tonight|aaj|abhi|latest|breaking|news|headline|headlines|current|live|score|weather|stock|share price|gold rate|petrol|election|who won|kya hua|aaj ki|happening|this week|this month|right now|update|trending|prime minister|president|match|scorecard)\b/i.test(
+  return /\b(today|tonight|aaj|abhi|latest|breaking|news|headline|headlines|current|live|score|weather|stock|share price|gold rate|petrol|election|who won|kya hua|aaj ki|happening|this week|this month|right now|update|trending|prime minister|president|match|scorecard|hoy|noticias|aujourd'hui|actu|nachrichten|heute|oggi|notizie|hoje|notícias|сегодня|новости|اليوم|أخبار|今天|新闻|今日|ニュース|오늘|뉴스)\b/i.test(
     t
   )
 }

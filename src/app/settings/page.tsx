@@ -4,24 +4,19 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Bell, Palette, ChevronLeft } from 'lucide-react'
 import SiteHeader from '@/components/layout/SiteHeader'
+import { UI_LANGS, useUiLang } from '@/lib/uiLang'
 
 export default function SettingsPage() {
   const [notifications, setNotifications] = useState(true)
-  const [language, setLanguage] = useState('English')
+  const { lang, setLang, t } = useUiLang()
 
   useEffect(() => {
     setNotifications(localStorage.getItem('nexus_notifications') !== 'off')
-    setLanguage(localStorage.getItem('nexus_language') || 'English')
   }, [])
 
   const handleNotifications = (on: boolean) => {
     setNotifications(on)
     localStorage.setItem('nexus_notifications', on ? 'on' : 'off')
-  }
-
-  const handleLanguage = (value: string) => {
-    setLanguage(value)
-    localStorage.setItem('nexus_language', value)
   }
 
   return (
@@ -38,8 +33,8 @@ export default function SettingsPage() {
               <ChevronLeft className="h-5 w-5" />
             </Link>
             <div>
-              <h1 className="text-2xl md:text-3xl font-bold text-white">Settings</h1>
-              <p className="text-sm text-gray-400 mt-1">Language and notifications</p>
+              <h1 className="text-2xl md:text-3xl font-bold text-white">{t.settings}</h1>
+              <p className="text-sm text-gray-400 mt-1">{t.settingsSub}</p>
             </div>
           </div>
         </div>
@@ -51,23 +46,25 @@ export default function SettingsPage() {
             <div className="p-2.5 rounded-xl bg-violet-500/15">
               <Palette className="w-5 h-5 text-violet-400" />
             </div>
-            <h2 className="text-lg font-semibold text-white">Preferences</h2>
+            <h2 className="text-lg font-semibold text-white">{t.preferences}</h2>
           </div>
 
           <div className="space-y-6">
             <div className="flex items-center justify-between gap-4 py-2">
               <div>
-                <p className="font-medium text-white">Language</p>
-                <p className="text-sm text-gray-500 mt-0.5">Select your preferred language</p>
+                <p className="font-medium text-white">{t.language}</p>
+                <p className="text-sm text-gray-500 mt-0.5">{t.languageHint}</p>
               </div>
               <select
-                value={language}
-                onChange={(e) => handleLanguage(e.target.value)}
+                value={lang}
+                onChange={(e) => setLang(e.target.value as typeof lang)}
                 className="bg-[#0a0a0f] border border-white/[0.1] rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-amber-400/50"
               >
-                <option>English</option>
-                <option>Hindi</option>
-                <option>Spanish</option>
+                {UI_LANGS.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -77,9 +74,9 @@ export default function SettingsPage() {
               <div>
                 <p className="font-medium text-white flex items-center gap-2">
                   <Bell className="w-4 h-4" />
-                  Notifications
+                  {t.notifications}
                 </p>
-                <p className="text-sm text-gray-500 mt-0.5">{notifications ? 'Email alerts on' : 'Email alerts off'}</p>
+                <p className="text-sm text-gray-500 mt-0.5">{notifications ? t.alertsOn : t.alertsOff}</p>
               </div>
               <button
                 type="button"

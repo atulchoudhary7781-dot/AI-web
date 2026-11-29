@@ -1,10 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Crown, LogIn, Menu, Sparkles, X } from 'lucide-react'
 import { clearSessionUser, getSessionUser, saveSessionUser } from '@/lib/session'
+import { browserTimeZone, dateKeyInZone } from '@/lib/localDay'
+import { useUiLang } from '@/lib/uiLang'
 import Sidebar from '@/components/chat/Sidebar'
 import FullScreenChat from '@/components/chat/FullScreenChat'
 import AuthModal from '@/components/chat/AuthModal'
@@ -92,6 +94,49 @@ interface User {
 
 const MAX_FREE_CHATS = 6
 
+function readGuestCount() {
+  const today = dateKeyInZone(browserTimeZone())
+  const stamped = localStorage.getItem('nexus_guest_quota')
+  if (stamped) {
+    const [date, raw] = stamped.split(':')
+    if (date === today) {
+      const n = parseInt(raw, 10)
+      return Number.isFinite(n) && n >= 0 ? n : 0
+    }
+    return 0
+  }
+  const legacy = parseInt(localStorage.getItem('nexus_chat_count') || '0', 10)
+  return Number.isFinite(legacy) && legacy >= 0 ? legacy : 0
+}
+
+function writeGuestCount(count: number) {
+  const today = dateKeyInZone(browserTimeZone())
+  localStorage.setItem('nexus_guest_quota', `${today}:${count}`)
+  localStorage.setItem('nexus_chat_count', String(count))
+}
+
+function mergeSessions(local: ChatSession[], remote: unknown): ChatSession[] {
+  const map = new Map<string, ChatSession>()
+  const remoteList = Array.isArray(remote) ? remote : []
+  for (const row of remoteList) {
+    if (!row || typeof row !== 'object') continue
+    const item = row as Record<string, unknown>
+    const id = String(item.id || '')
+    if (!id) continue
+    map.set(id, {
+      id,
+      title: String(item.title || 'New Chat'),
+      date: item.date ? new Date(String(item.date)) : new Date(),
+      messages: hydrateMessages(item.messages),
+    })
+  }
+  for (const session of local) {
+    const prev = map.get(session.id)
+    if (!prev || session.messages.length >= prev.messages.length) map.set(session.id, session)
+  }
+  return [...map.values()].sort((a, b) => +new Date(b.date) - +new Date(a.date)).slice(0, 50)
+}
+
 export default function ChatPage() {
   const router = useRouter()
   const [sessions, setSessions] = useState<ChatSession[]>([])
@@ -104,6 +149,8 @@ export default function ChatPage() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [user, setUser] = useState<User | null>(null)
   const [historyReady, setHistoryReady] = useState(false)
+  const syncSkip = useRef(true)
+  const { t } = useUiLang()
 
   const canChat = isLoggedIn || chatCount < MAX_FREE_CHATS
 
@@ -113,11 +160,7 @@ export default function ChatPage() {
       setIsLoggedIn(true)
       setUser(session)
     }
-    const savedChatCount = localStorage.getItem('nexus_chat_count')
-    if (savedChatCount) {
-      const parsed = parseInt(savedChatCount, 10)
-      if (Number.isFinite(parsed) && parsed >= 0) setChatCount(parsed)
-    }
+    setChatCount(readGuestCount())
   }, [])
 
   useEffect(() => {
@@ -138,6 +181,42 @@ export default function ChatPage() {
     }
   }, [sessions, isLoggedIn, historyReady])
 
+  useEffect(() => {
+    if (!isLoggedIn || !user?.email || !historyReady) return
+    let cancelled = false
+    syncSkip.current = true
+    fetch(`/api/history?email=${encodeURIComponent(user.email)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled || !Array.isArray(data?.sessions) || !data.sessions.length) return
+        setSessions((prev) => mergeSessions(prev, data.sessions))
+      })
+      .catch(() => {
+        /* local history still works */
+      })
+      .finally(() => {
+        if (!cancelled) syncSkip.current = false
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isLoggedIn, user?.email, historyReady])
+
+  useEffect(() => {
+    if (!isLoggedIn || !historyReady || syncSkip.current) return
+    if (!user?.email || sessions.length === 0) return
+    const timer = window.setTimeout(() => {
+      fetch('/api/history', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: user.email, sessions }),
+      }).catch(() => {
+        /* keep local */
+      })
+    }, 900)
+    return () => window.clearTimeout(timer)
+  }, [sessions, isLoggedIn, historyReady, user?.email])
+
   const handleLogin = (userData: User) => {
     saveSessionUser(userData)
     setIsLoggedIn(true)
@@ -145,6 +224,7 @@ export default function ChatPage() {
     setShowAuthModal(false)
     setChatCount(0)
     localStorage.removeItem('nexus_chat_count')
+    localStorage.removeItem('nexus_guest_quota')
   }
 
   const handleLogout = () => {
@@ -157,13 +237,14 @@ export default function ChatPage() {
     clearSessionUser()
     localStorage.removeItem('nexus_sessions')
     localStorage.removeItem('nexus_chat_count')
+    localStorage.removeItem('nexus_guest_quota')
   }
 
   const handleGuestMessageSent = () => {
     if (isLoggedIn) return
     setChatCount((prev) => {
       const next = prev + 1
-      localStorage.setItem('nexus_chat_count', String(next))
+      writeGuestCount(next)
       if (next >= MAX_FREE_CHATS) {
         setTimeout(() => {
           setAuthModalReason('chat_limit')
@@ -297,7 +378,7 @@ export default function ChatPage() {
                 className="liquid-glass inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-white sm:gap-2 sm:px-4"
               >
                 <LogIn className="h-4 w-4" />
-                Login
+                {t.login}
               </button>
             )}
           </div>

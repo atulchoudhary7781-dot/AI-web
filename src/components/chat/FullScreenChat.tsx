@@ -11,6 +11,7 @@ import {
 import { isImageFile, isTextLikeFile } from '@/lib/fileTypes'
 import { DEFAULT_MODEL_ID, WORKING_MODELS } from '@/lib/models'
 import { getSessionUser } from '@/lib/session'
+import { useUiLang } from '@/lib/uiLang'
 
 interface ChatMessage {
   id: string
@@ -105,6 +106,7 @@ export default function FullScreenChat({
   const [showModels, setShowModels] = useState(false)
   const [statusNote, setStatusNote] = useState('')
   const [dailyLimit, setDailyLimit] = useState(false)
+  const { t } = useUiLang()
 
   useEffect(() => {
     setDailyLimit(false)
@@ -408,7 +410,7 @@ export default function FullScreenChat({
               NEXUS <span className="gradient-text-nexus">AI</span>
             </h1>
             <p className="chat-sub mt-2 max-w-xl text-center text-[13px] text-slate-300 sm:text-sm">
-              Ask anything - writing, code, research, files, or ideas.
+              {t.askAnything}
             </p>
             <div className="chat-hero-grid">
               {SUGGESTIONS.map((item) => (
@@ -531,10 +533,10 @@ export default function FullScreenChat({
                 onKeyDown={handleKeyDown}
                 placeholder={
                   !canChat
-                    ? 'Sign in to continue chatting'
+                    ? t.signInContinue
                     : limitLocked
-                      ? "Today's limit is full — come back tomorrow"
-                      : 'Ask NEXUS AI anything…'
+                      ? t.limitFull
+                      : t.placeholder
                 }
                 disabled={!canChat || limitLocked}
                 className="chat-pill-input placeholder:text-slate-400"
@@ -599,7 +601,7 @@ export default function FullScreenChat({
             )}
           </div>
           <p className="chat-disclaimer">
-            <Link href="/accuracy">Nexus is AI and can make mistakes.</Link>
+            <Link href="/accuracy">{t.disclaimer}</Link>
           </p>
         </div>
       </div>

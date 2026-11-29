@@ -139,7 +139,7 @@ function polishReply(text: string): string {
 function dailyLimitMessage() {
   return [
     "Today's NEXUS AI limit is full.",
-    "It will take 1 day to reset.",
+    'It resets at midnight in your timezone.',
     'Please come back tomorrow to chat.',
   ].join('\n\n')
 }
@@ -448,7 +448,7 @@ export async function POST(request: NextRequest) {
     const userEmail = normalizeEmail(body.userEmail) || normalizeEmail(request.headers.get('x-user-email'))
     if (userEmail) {
       try {
-        const quota = await consumeLoggedInChat(userEmail, request.headers.get('cookie'))
+        const quota = await consumeLoggedInChat(userEmail, request.headers.get('cookie'), userTz)
         quotaCookieValue = quota.cookie
         if (!quota.allowed) {
           return withQuota(NextResponse.json({
@@ -544,7 +544,7 @@ Clarity — the user must understand the answer in one glance:
 - Use ## only when there are two or more real sections.
 - One idea per paragraph. Max two short sentences each. No walls of text.
 - Simple words. If a 12-year-old would stumble, rewrite.
-- Hindi questions → clear Hindi. English → clear English. Do not mix both in one sentence.
+- Reply in the same language the user wrote in (Hindi, Spanish, Arabic, Chinese, or any other). Do not mix two languages in one sentence. Do not translate unless they ask.
 - For news/today: at most 5 bullets, each "fact — source".
 - For how-to: numbered steps. For compare: a small markdown table.
 - No greetings, no filler, no repeating the question.

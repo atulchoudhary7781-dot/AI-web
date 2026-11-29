@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'crypto'
+import { dateKeyInZone } from '@/lib/localDay'
 
 /** Logged-in users get their own daily chats. Guests stay on the 6-chat client cap. */
 export const LOGGED_IN_CHATS_PER_DAY = 30
@@ -89,7 +90,7 @@ async function loadDb() {
   }
 }
 
-async function dbCount(email: string, today: string): Promise<number | null> {
+async function dbCount(email: string, today: string, timeZone: string): Promise<number | null> {
   try {
     const db = await loadDb()
     if (!db) return null
@@ -101,7 +102,7 @@ async function dbCount(email: string, today: string): Promise<number | null> {
       700,
     )
     if (!user) return null
-    const lastKey = user.lastChatResetDate ? utcDateKey(user.lastChatResetDate) : ''
+    const lastKey = user.lastChatResetDate ? dateKeyInZone(timeZone, user.lastChatResetDate) : ''
     return lastKey === today ? (user.chatsToday || 0) : 0
   } catch {
     return null
@@ -131,14 +132,18 @@ async function dbWrite(email: string, used: number) {
   })
 }
 
-export async function consumeLoggedInChat(email: string, cookieHeader: string | null) {
+export async function consumeLoggedInChat(
+  email: string,
+  cookieHeader: string | null,
+  timeZone = 'UTC',
+) {
   const max = LOGGED_IN_CHATS_PER_DAY
-  const today = utcDateKey()
+  const today = dateKeyInZone(timeZone)
   try {
     const cookie = parseQuotaCookie(cookieHeader, email)
     const fromCookie = cookie?.date === today ? cookie.count : 0
     const fromMem = mem.get(email)?.date === today ? mem.get(email)!.count : 0
-    const fromDb = await dbCount(email, today)
+    const fromDb = await dbCount(email, today, timeZone)
     const current = Math.max(fromCookie, fromMem, fromDb ?? 0)
 
     if (current >= max) {

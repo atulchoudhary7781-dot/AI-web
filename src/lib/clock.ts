@@ -150,7 +150,33 @@ const ZONES: Record<string, ClockPlace | ClockPlace[]> = {
   auckland: { label: 'Auckland, New Zealand', timeZone: 'Pacific/Auckland' },
 }
 
-const ALIASES = Object.keys(ZONES).sort((a, b) => b.length - a.length)
+function ianaAliasMap(): Record<string, ClockPlace> {
+  const extra: Record<string, ClockPlace> = {}
+  try {
+    const intl = Intl as unknown as { supportedValuesOf?: (key: string) => string[] }
+    const zones = intl.supportedValuesOf?.('timeZone') || []
+    for (const tz of zones) {
+      if (!tz.includes('/') || tz.startsWith('Etc/')) continue
+      const city = (tz.split('/').pop() || '').replace(/_/g, ' ')
+      const alias = city.toLowerCase().trim()
+      if (alias.length < 4) continue
+      if (!extra[alias]) extra[alias] = { label: city, timeZone: tz }
+    }
+  } catch {
+    /* runtime without IANA list */
+  }
+  return extra
+}
+
+let PACK: Record<string, ClockPlace | ClockPlace[]> | null = null
+let ALIASES: string[] = []
+
+function pack() {
+  if (PACK) return PACK
+  PACK = { ...ianaAliasMap(), ...ZONES }
+  ALIASES = Object.keys(PACK).sort((a, b) => b.length - a.length)
+  return PACK
+}
 
 export function isValidTimeZone(tz: string): boolean {
   try {
@@ -212,13 +238,15 @@ function escapeRegExp(s: string) {
 }
 
 export function placesInMessage(message: string): ClockPlace[] {
+  pack()
   const text = message.toLowerCase()
   const out: ClockPlace[] = []
   const seen = new Set<string>()
   for (const alias of ALIASES) {
     const re = new RegExp(`(?:^|[^a-z])${escapeRegExp(alias)}(?:[^a-z]|$)`, 'i')
     if (!re.test(text)) continue
-    const hit = ZONES[alias]
+    const hit = pack()[alias]
+    if (!hit) continue
     const list = Array.isArray(hit) ? hit : [hit]
     for (const place of list) {
       const key = `${place.label}|${place.timeZone}`
@@ -233,7 +261,7 @@ export function placesInMessage(message: string): ClockPlace[] {
 export function looksLikeClockQuestion(message: string): boolean {
   const t = message.trim()
   if (!t || t.length > 220) return false
-  return /\b(time|date|today|tonight|timezone|time zone|clock|samay|waqt|tarikh|tareekh|aaj|abhi|kitne baje|baje hain|ghanta|din|day is it|what day)\b/i.test(
+  return /\b(time|date|today|tonight|timezone|time zone|clock|samay|waqt|tarikh|tareekh|aaj|abhi|kitne baje|baje hain|ghanta|din|day is it|what day|hora|fecha|hoy|heure|aujourd'hui|zeit|uhr|oggi|ora|hoje|data|tid|время|сегодня|وقت|اليوم|几点|现在|時間|今日|지금|오늘)\b/i.test(
     t
   )
 }

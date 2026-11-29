@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { useUiLang } from '@/lib/uiLang'
 import { 
   MessageSquare, Home, Settings,
   Plus, Trash2, X, User, History, Sparkles, 
@@ -67,6 +68,7 @@ export default function Sidebar({
   maxChats = 6
 }: SidebarProps) {
   const router = useRouter()
+  const { t } = useUiLang()
   
   // Close sidebar on ESC key
   useEffect(() => {
@@ -143,7 +145,7 @@ export default function Sidebar({
               className="liquid-glass-primary w-full flex items-center justify-center gap-2 py-3 px-4 text-white font-semibold rounded-2xl"
             >
               <Plus className="w-5 h-5" />
-              New Chat
+              {t.newChat}
             </button>
             
             {/* Upgrade Pro Button */}
@@ -157,7 +159,7 @@ export default function Sidebar({
               className="liquid-glass flex items-center gap-3 mt-3 px-4 py-3 rounded-2xl text-white group"
             >
               <Crown className="w-5 h-5 text-yellow-400 group-hover:scale-110 transition-transform" />
-              <span className="flex-1 font-semibold text-sm">Upgrade Pro</span>
+              <span className="flex-1 font-semibold text-sm">{t.upgradePro}</span>
               <span className="px-2 py-0.5 text-xs font-bold bg-gradient-to-r from-yellow-500 to-orange-500 text-black rounded-full">
                 PRO
               </span>
@@ -224,7 +226,7 @@ export default function Sidebar({
               <div>
                 <div className="flex items-center justify-between px-3 mb-3">
                   <p className="text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
-                    Recent Chats
+                    {t.recentChats}
                   </p>
                   <span className="liquid-chip px-2 py-0.5 text-[10px] font-medium">
                     {sessions.length}
@@ -272,7 +274,7 @@ export default function Sidebar({
                   className="w-full flex items-center gap-2 px-3 py-2 text-red-400 hover:bg-red-500/10 rounded-lg text-sm transition-colors"
                 >
                   <LogOut className="w-4 h-4" />
-                  Logout
+                  {t.logout}
                 </button>
               </div>
             ) : (
@@ -304,7 +306,7 @@ export default function Sidebar({
                 >
                   <LogIn className="w-5 h-5 text-amber-200" />
                   <div className="text-left">
-                    <p className="text-sm font-medium text-white">Sign In</p>
+                    <p className="text-sm font-medium text-white">{t.login}</p>
                     <p className="text-xs text-gray-500">Access all features</p>
                   </div>
                 </button>

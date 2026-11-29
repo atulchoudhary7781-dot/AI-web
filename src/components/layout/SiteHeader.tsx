@@ -6,15 +6,7 @@ import { LogOut, Menu, Sparkles, User, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { clearSessionUser, getSessionUser, type SessionUser } from '@/lib/session'
-
-const LINKS = [
-  { href: '/home', label: 'Home' },
-  { href: '/chat', label: 'Chat' },
-  { href: '/pricing', label: 'Pricing' },
-  { href: '/dashboard', label: 'Dashboard' },
-  { href: '/settings', label: 'Settings' },
-  { href: '/help', label: 'Help' },
-]
+import { useUiLang } from '@/lib/uiLang'
 
 function userInitial(user: SessionUser) {
   const source = (user.name || user.email || 'U').trim()
@@ -30,6 +22,15 @@ export default function SiteHeader() {
   const [user, setUser] = useState<SessionUser | null>(null)
   const [ready, setReady] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const { t } = useUiLang()
+  const LINKS = [
+    { href: '/home', label: t.home },
+    { href: '/chat', label: t.chat },
+    { href: '/pricing', label: t.pricing },
+    { href: '/dashboard', label: t.dashboard },
+    { href: '/settings', label: t.settings },
+    { href: '/help', label: t.help },
+  ]
 
   useEffect(() => {
     setUser(getSessionUser())
@@ -105,11 +106,11 @@ export default function SiteHeader() {
                     onClick={() => setMenuOpen(false)}
                   >
                     <User className="h-4 w-4" />
-                    Profile
+                    {t.profile}
                   </Link>
                   <button type="button" role="menuitem" className="user-menu-item logout" onClick={logout}>
                     <LogOut className="h-4 w-4" />
-                    Logout
+                    {t.logout}
                   </button>
                 </div>
               )}
@@ -120,13 +121,13 @@ export default function SiteHeader() {
                 href="/login"
                 className="liquid-glass rounded-full px-3 py-2 text-sm font-medium text-white sm:px-3.5"
               >
-                Login
+                {t.login}
               </Link>
               <Link
                 href="/signup"
                 className="liquid-glass-primary hidden rounded-full px-4 py-2 text-sm font-semibold text-black sm:inline-flex"
               >
-                Get Started
+                {t.getStarted}
               </Link>
             </>
           ) : (
@@ -164,7 +165,7 @@ export default function SiteHeader() {
                 }}
                 className="rounded-xl px-3 py-2.5 text-left text-sm font-medium text-red-300"
               >
-                Logout
+                {t.logout}
               </button>
             )}
             {!user && (
@@ -173,7 +174,7 @@ export default function SiteHeader() {
                 onClick={() => setOpen(false)}
                 className="liquid-glass-primary mt-1 rounded-xl px-3 py-2.5 text-center text-sm font-semibold text-black sm:hidden"
               >
-                Get Started
+                {t.getStarted}
               </Link>
             )}
           </div>

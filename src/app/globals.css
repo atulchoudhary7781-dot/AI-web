@@ -575,6 +575,15 @@ button, a, [role="button"] {
   }
 }
 
+html[dir="rtl"] .site-header-bar,
+html[dir="rtl"] .nexus-topbar {
+  direction: rtl;
+}
+html[lang="hi"] body,
+html[lang="ar"] body {
+  font-family: Inter, "Noto Sans Devanagari", "Noto Naskh Arabic", "Noto Sans", sans-serif;
+}
+
 .page-shell {
   min-height: 100dvh;
   overflow-x: hidden;
