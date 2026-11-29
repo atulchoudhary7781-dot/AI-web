@@ -173,6 +173,20 @@ export default function ChatPage() {
   }, [isLoggedIn])
 
   useEffect(() => {
+    let id = ''
+    try {
+      id = sessionStorage.getItem('nexus_open_session') || ''
+      if (id) sessionStorage.removeItem('nexus_open_session')
+    } catch {
+      return
+    }
+    if (!id) return
+    setSessions(loadSessions())
+    setActiveSessionId(id)
+    setChatEpoch((value) => value + 1)
+  }, [])
+
+  useEffect(() => {
     if (!isLoggedIn || !historyReady) return
     try {
       localStorage.setItem('nexus_sessions', JSON.stringify(sessions.slice(0, 50)))

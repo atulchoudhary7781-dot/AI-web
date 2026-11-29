@@ -1,316 +1,404 @@
 'use client'
 
-import React, { useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { 
-  MessageSquare, Users, TrendingUp, DollarSign,
-  ArrowUpRight, Clock, Activity, Zap,
-  BarChart3, Calendar
+import { useRouter } from 'next/navigation'
+import {
+  Activity,
+  ArrowUpRight,
+  Clock,
+  Crown,
+  Download,
+  MessageSquare,
+  RefreshCw,
+  Settings,
+  Sparkles,
+  User,
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { cn } from '@/lib/utils'
 import SiteHeader from '@/components/layout/SiteHeader'
+import { getSessionUser, type SessionUser } from '@/lib/session'
+import { browserTimeZone, dateKeyInZone } from '@/lib/localDay'
+import { formatClock } from '@/lib/clock'
+import { LOGGED_IN_CHATS_PER_DAY } from '@/lib/userQuota'
 
-// Mock data for dashboard (will be replaced with real API data)
-const mockStats = {
-  totalChats: 1247,
-  activeToday: 89,
-  totalUsers: 342,
-  revenue: 4829,
+const GUEST_MAX = 6
+
+type ChatMessage = {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  timestamp: Date
 }
 
-const recentActivity = [
-  { id: 1, type: 'chat', user: 'John D.', action: 'Started new conversation', time: '2 min ago' },
-  { id: 2, type: 'signup', user: 'Sarah M.', action: 'Created account', time: '5 min ago' },
-  { id: 3, type: 'payment', user: 'Mike R.', action: 'Upgraded to Pro', time: '12 min ago' },
-  { id: 4, type: 'chat', user: 'Emma L.', action: 'Asked about coding', time: '15 min ago' },
-  { id: 5, type: 'login', user: 'Alex K.', action: 'Logged in', time: '20 min ago' },
-]
+type ChatSession = {
+  id: string
+  title: string
+  date: Date
+  messages: ChatMessage[]
+}
 
-// Weekly chat data for chart
-const weeklyData = [
-  { day: 'Mon', chats: 45 },
-  { day: 'Tue', chats: 62 },
-  { day: 'Wed', chats: 58 },
-  { day: 'Thu', chats: 78 },
-  { day: 'Fri', chats: 95 },
-  { day: 'Sat', chats: 72 },
-  { day: 'Sun', chats: 54 },
-]
+function hydrateMessages(raw: unknown): ChatMessage[] {
+  if (!Array.isArray(raw)) return []
+  const out: ChatMessage[] = []
+  raw.forEach((item, index) => {
+    if (!item || typeof item !== 'object') return
+    const row = item as Record<string, unknown>
+    const content = typeof row.content === 'string' ? row.content : ''
+    if (!content.trim()) return
+    out.push({
+      id: String(row.id || `m-${index}`),
+      role: row.role === 'assistant' ? 'assistant' : 'user',
+      content,
+      timestamp: row.timestamp ? new Date(String(row.timestamp)) : new Date(),
+    })
+  })
+  return out
+}
+
+function loadSessions(): ChatSession[] {
+  try {
+    const raw = localStorage.getItem('nexus_sessions')
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .map((row: Record<string, unknown>, index: number) => ({
+        id: String(row.id || `c-${index}`),
+        title: String(row.title || 'New Chat'),
+        date: new Date(String(row.date || Date.now())),
+        messages: hydrateMessages(row.messages),
+      }))
+      .filter((row: ChatSession) => row.id)
+  } catch {
+    return []
+  }
+}
+
+function readGuestCount() {
+  const today = dateKeyInZone(browserTimeZone())
+  const stamped = localStorage.getItem('nexus_guest_quota')
+  if (stamped) {
+    const [date, raw] = stamped.split(':')
+    if (date === today) {
+      const n = parseInt(raw, 10)
+      return Number.isFinite(n) && n >= 0 ? n : 0
+    }
+    return 0
+  }
+  const legacy = parseInt(localStorage.getItem('nexus_chat_count') || '0', 10)
+  return Number.isFinite(legacy) && legacy >= 0 ? legacy : 0
+}
+
+function readPlan(): 'Free' | 'Pro' {
+  try {
+    const raw = localStorage.getItem('nexus_subscription')
+    if (!raw) return 'Free'
+    const parsed = JSON.parse(raw) as { plan?: string; status?: string }
+    if (parsed.plan === 'pro' || parsed.plan === 'Pro') return 'Pro'
+  } catch {
+    /* ignore */
+  }
+  return 'Free'
+}
+
+function ago(date: Date) {
+  const s = Math.max(0, (Date.now() - date.getTime()) / 1000)
+  if (s < 45) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
 
 export default function DashboardPage() {
-  const [selectedPeriod, setSelectedPeriod] = useState<'week' | 'month' | 'year'>('week')
+  const router = useRouter()
+  const [user, setUser] = useState<SessionUser | null>(null)
+  const [sessions, setSessions] = useState<ChatSession[]>([])
+  const [guestCount, setGuestCount] = useState(0)
+  const [plan, setPlan] = useState<'Free' | 'Pro'>('Free')
+  const [period, setPeriod] = useState<'week' | 'month' | 'year'>('week')
+  const [now, setNow] = useState(() => new Date())
+  const [tick, setTick] = useState(0)
 
-  // Calculate max value for chart scaling
-  const maxChats = Math.max(...weeklyData.map(d => d.chats))
+  const tz = browserTimeZone()
+  const todayKey = dateKeyInZone(tz, now)
+
+  const refresh = useCallback(() => {
+    setUser(getSessionUser())
+    setSessions(loadSessions())
+    setGuestCount(readGuestCount())
+    setPlan(readPlan())
+    setNow(new Date())
+    setTick((n) => n + 1)
+  }, [])
+
+  useEffect(() => {
+    refresh()
+  }, [refresh])
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const loggedIn = Boolean(user)
+  const maxToday = loggedIn ? LOGGED_IN_CHATS_PER_DAY : GUEST_MAX
+
+  const userMessages = useMemo(
+    () => sessions.flatMap((session) => session.messages.filter((m) => m.role === 'user')),
+    [sessions, tick],
+  )
+
+  const chatsToday = loggedIn
+    ? userMessages.filter((m) => dateKeyInZone(tz, m.timestamp) === todayKey).length
+    : guestCount
+  const remaining = Math.max(0, maxToday - chatsToday)
+
+  const chart = useMemo(() => {
+    const buckets: { label: string; key: string; count: number }[] = []
+    if (period === 'year') {
+      for (let i = 11; i >= 0; i--) {
+        const d = new Date(now)
+        d.setMonth(d.getMonth() - i, 1)
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+        buckets.push({
+          label: d.toLocaleDateString(undefined, { month: 'short' }),
+          key,
+          count: 0,
+        })
+      }
+      for (const msg of userMessages) {
+        const key = `${msg.timestamp.getFullYear()}-${String(msg.timestamp.getMonth() + 1).padStart(2, '0')}`
+        const hit = buckets.find((b) => b.key === key)
+        if (hit) hit.count += 1
+      }
+    } else {
+      const days = period === 'week' ? 7 : 30
+      for (let i = days - 1; i >= 0; i--) {
+        const d = new Date(now)
+        d.setDate(d.getDate() - i)
+        const key = dateKeyInZone(tz, d)
+        buckets.push({
+          label:
+            period === 'week'
+              ? d.toLocaleDateString(undefined, { weekday: 'short' })
+              : String(d.getDate()),
+          key,
+          count: 0,
+        })
+      }
+      for (const msg of userMessages) {
+        const key = dateKeyInZone(tz, msg.timestamp)
+        const hit = buckets.find((b) => b.key === key)
+        if (hit) hit.count += 1
+      }
+    }
+    return buckets
+  }, [period, userMessages, now, tz])
+
+  const maxBar = Math.max(1, ...chart.map((d) => d.count))
+  const clock = formatClock(now, tz)
+
+  const openSession = (id: string) => {
+    try {
+      sessionStorage.setItem('nexus_open_session', id)
+    } catch {
+      /* ignore */
+    }
+    router.push('/chat')
+  }
+
+  const exportData = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      timeZone: tz,
+      user: user ? { name: user.name, email: user.email } : null,
+      sessions,
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'nexus-dashboard.json'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
 
   return (
-    <div className="page-shell dashboard-page-container">
+    <div className="page-shell min-h-screen">
       <SiteHeader />
-      <div className="max-w-7xl mx-auto p-3 sm:p-4 md:p-8">
-        <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
-          <div>
-            <h1 className="text-3xl font-bold font-display gradient-text-nexus">
-              Analytics Dashboard
-            </h1>
-            <p className="text-muted-foreground mt-1">
-              Welcome back! Here's what's happening with NEXUS AI.
+      <main className="mx-auto w-full max-w-6xl px-3 py-5 sm:px-4 sm:py-8 md:px-8">
+        <div className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold text-white sm:text-3xl">Dashboard</h1>
+            <p className="mt-1 text-sm text-gray-400">
+              {loggedIn ? `Live for ${user?.name || user?.email}` : 'Guest view — login to keep chats'}
+            </p>
+            <p className="mt-2 flex items-center gap-2 text-sm text-white">
+              <Clock className="h-4 w-4 text-gray-400" />
+              <span className="tabular-nums">{clock}</span>
+              <span className="text-gray-500">· {tz}</span>
             </p>
           </div>
-          
-          <div className="flex items-center gap-3">
-            {/* Period Selector */}
-            <div className="flex bg-white/5 rounded-lg p-1">
-              {(['week', 'month', 'year'] as const).map((period) => (
-                <button
-                  key={period}
-                  onClick={() => setSelectedPeriod(period)}
-                  className={cn(
-                    "px-4 py-1.5 rounded-md text-sm font-medium transition-all duration-200",
-                    selectedPeriod === period
-                      ? "bg-neon-cyan/20 text-neon-cyan"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {period.charAt(0).toUpperCase() + period.slice(1)}
-                </button>
-              ))}
-            </div>
-            
-            <Link href="/pricing">
-              <Button variant="neon" size="sm">
-                Upgrade
-                <ArrowUpRight className="w-4 h-4 ml-1" />
-              </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={refresh}
+              className="liquid-glass inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm text-white"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Refresh
+            </button>
+            <Link
+              href="/chat"
+              className="liquid-glass-primary inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-black"
+            >
+              <Sparkles className="h-4 w-4" />
+              Open Chat
             </Link>
           </div>
         </div>
 
-        {/* Stats Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 mb-8">
-          {/* Total Chats */}
-          <Card variant="neon" className="p-6">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Total Chats</p>
-                <p className="text-3xl font-bold text-foreground">{mockStats.totalChats.toLocaleString()}</p>
-                <div className="flex items-center gap-1 mt-2 text-green-400 text-sm">
-                  <ArrowUpRight className="w-4 h-4" />
-                  <span>+12% this week</span>
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-neon-cyan/10">
-                <MessageSquare className="w-6 h-6 text-neon-cyan" />
-              </div>
-            </div>
-          </Card>
-
-          {/* Active Today */}
-          <Card variant="neon" className="p-6">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Active Today</p>
-                <p className="text-3xl font-bold text-foreground">{mockStats.activeToday}</p>
-                <div className="flex items-center gap-1 mt-2 text-green-400 text-sm">
-                  <ArrowUpRight className="w-4 h-4" />
-                  <span>+8% vs yesterday</span>
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-neon-purple/10">
-                <Activity className="w-6 h-6 text-neon-purple" />
-              </div>
-            </div>
-          </Card>
-
-          {/* Total Users */}
-          <Card variant="neon" className="p-6">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Total Users</p>
-                <p className="text-3xl font-bold text-foreground">{mockStats.totalUsers}</p>
-                <div className="flex items-center gap-1 mt-2 text-green-400 text-sm">
-                  <ArrowUpRight className="w-4 h-4" />
-                  <span>+24 new today</span>
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-neon-cyan/10">
-                <Users className="w-6 h-6 text-neon-cyan" />
-              </div>
-            </div>
-          </Card>
-
-          {/* Revenue */}
-          <Card variant="neon" className="p-6">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Revenue</p>
-                <p className="text-3xl font-bold text-foreground">${mockStats.revenue.toLocaleString()}</p>
-                <div className="flex items-center gap-1 mt-2 text-green-400 text-sm">
-                  <ArrowUpRight className="w-4 h-4" />
-                  <span>+18% this month</span>
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-green-500/10">
-                <DollarSign className="w-6 h-6 text-green-400" />
-              </div>
-            </div>
-          </Card>
+        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+          <article className="liquid-panel rounded-2xl p-4 sm:p-5">
+            <p className="text-xs text-gray-400">Chats today</p>
+            <p className="mt-2 text-2xl font-bold tabular-nums text-white sm:text-3xl">
+              {chatsToday}
+              <span className="text-base font-medium text-gray-500"> / {maxToday}</span>
+            </p>
+            <p className="mt-2 text-xs text-gray-500">Resets at local midnight</p>
+          </article>
+          <article className="liquid-panel rounded-2xl p-4 sm:p-5">
+            <p className="text-xs text-gray-400">Left today</p>
+            <p className="mt-2 text-2xl font-bold tabular-nums text-white sm:text-3xl">{remaining}</p>
+            <p className="mt-2 text-xs text-gray-500">{loggedIn ? 'Signed-in cap' : 'Guest cap'}</p>
+          </article>
+          <article className="liquid-panel rounded-2xl p-4 sm:p-5">
+            <p className="text-xs text-gray-400">Conversations</p>
+            <p className="mt-2 text-2xl font-bold tabular-nums text-white sm:text-3xl">{sessions.length}</p>
+            <p className="mt-2 text-xs text-gray-500">{userMessages.length} messages sent</p>
+          </article>
+          <article className="liquid-panel rounded-2xl p-4 sm:p-5">
+            <p className="text-xs text-gray-400">Plan</p>
+            <p className="mt-2 text-2xl font-bold text-white sm:text-3xl">{plan}</p>
+            <Link href="/pricing" className="mt-2 inline-flex items-center gap-1 text-xs text-amber-200">
+              View plans <ArrowUpRight className="h-3 w-3" />
+            </Link>
+          </article>
         </div>
 
-        {/* Charts Row */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-          {/* Chat Volume Chart */}
-          <Card className="lg:col-span-2 p-6">
-            <div className="flex items-center justify-between mb-6">
+        <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <section className="liquid-panel rounded-2xl p-4 sm:p-6 lg:col-span-2">
+            <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h3 className="font-semibold text-foreground">Chat Volume</h3>
-                <p className="text-sm text-muted-foreground">Conversations over time</p>
+                <h2 className="font-semibold text-white">Your chat volume</h2>
+                <p className="text-sm text-gray-400">Live from this account on this device</p>
               </div>
-              <BarChart3 className="w-5 h-5 text-muted-foreground" />
-            </div>
-            
-            {/* Simple CSS Bar Chart */}
-            <div className="flex items-end justify-between gap-2 h-48 px-2">
-              {weeklyData.map((data, index) => (
-                <div key={data.day} className="flex-1 flex flex-col items-center gap-2">
-                  <div 
-                    className={cn(
-                      "w-full rounded-t-lg transition-all duration-500 hover:opacity-80",
-                      index === weeklyData.length - 1 ? "bg-gradient-to-t from-neon-cyan to-neon-cyan" : "bg-white/20"
-                    )}
-                    style={{ height: `${(data.chats / maxChats) * 100}%` }}
+              <div className="flex rounded-full border border-[#2a2a2a] p-1">
+                {(['week', 'month', 'year'] as const).map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => setPeriod(item)}
+                    className={`h-9 min-w-[4.2rem] rounded-full px-3 text-sm capitalize ${
+                      period === item ? 'bg-white text-black' : 'text-gray-300'
+                    }`}
                   >
-                    <span className="sr-only">{data.chats} chats</span>
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex h-44 items-end gap-1 sm:h-52 sm:gap-1.5">
+              {chart.map((bar) => (
+                <div key={bar.key} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                  <div className="flex h-36 w-full items-end sm:h-44">
+                    <div
+                      className="w-full rounded-t bg-white"
+                      style={{ height: `${Math.max(bar.count ? 8 : 2, (bar.count / maxBar) * 100)}%`, opacity: bar.count ? 1 : 0.18 }}
+                      title={`${bar.label}: ${bar.count}`}
+                    />
                   </div>
-                  <span className="text-xs text-muted-foreground">{data.day}</span>
+                  <span className="max-w-full truncate text-[10px] text-gray-500">{bar.label}</span>
                 </div>
               ))}
             </div>
-          </Card>
+            {!userMessages.length && (
+              <p className="mt-3 text-center text-sm text-gray-500">No messages yet. Open Chat to start.</p>
+            )}
+          </section>
 
-          {/* Quick Actions */}
-          <Card className="p-6">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="font-semibold text-foreground">Quick Actions</h3>
-              <Zap className="w-5 h-5 text-neon-cyan" />
-            </div>
-            
-            <div className="space-y-3">
-              <Link href="/settings">
-                <Button variant="outline" className="w-full justify-start gap-2">
-                  <SettingsIcon className="w-4 h-4" />
-                  Manage Settings
-                </Button>
+          <section className="liquid-panel rounded-2xl p-4 sm:p-6">
+            <h2 className="mb-4 font-semibold text-white">Quick actions</h2>
+            <div className="flex flex-col gap-2">
+              <Link href="/chat" className="liquid-glass-primary inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-black">
+                <MessageSquare className="h-4 w-4" />
+                New chat
               </Link>
-              
-              <Link href="/pricing">
-                <Button variant="neonOutline" className="w-full justify-start gap-2">
-                  <CrownIcon className="w-4 h-4" />
-                  View Plans
-                </Button>
+              <Link href="/profile" className="liquid-glass inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm text-white">
+                <User className="h-4 w-4" />
+                Profile
               </Link>
-              
-              <Button variant="ghost" className="w-full justify-start gap-2">
-                <DownloadIcon className="w-4 h-4" />
-                Export Data
-              </Button>
-              
-              <Button variant="ghost" className="w-full justify-start gap-2 text-red-400 hover:text-red-300 hover:bg-red-500/10">
-                <RefreshIcon className="w-4 h-4" />
-                Clear Cache
-              </Button>
+              <Link href="/settings" className="liquid-glass inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm text-white">
+                <Settings className="h-4 w-4" />
+                Settings
+              </Link>
+              <Link href="/pricing" className="liquid-glass inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm text-white">
+                <Crown className="h-4 w-4" />
+                Upgrade
+              </Link>
+              <button
+                type="button"
+                onClick={exportData}
+                className="inline-flex h-11 items-center gap-2 rounded-xl px-4 text-left text-sm text-gray-300"
+              >
+                <Download className="h-4 w-4" />
+                Export my chats
+              </button>
             </div>
-          </Card>
+          </section>
         </div>
 
-        {/* Recent Activity Table */}
-        <Card className="overflow-hidden">
-          <div className="p-6 border-b border-white/10">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-semibold text-foreground">Recent Activity</h3>
-                <p className="text-sm text-muted-foreground">Latest actions on your platform</p>
-              </div>
-              <Clock className="w-5 h-5 text-muted-foreground" />
+        <section className="liquid-panel overflow-hidden rounded-2xl">
+          <div className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-6">
+            <div>
+              <h2 className="font-semibold text-white">Recent chats</h2>
+              <p className="text-sm text-gray-400">Tap a thread to open it</p>
             </div>
+            <Activity className="h-5 w-5 text-gray-500" />
           </div>
-          
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-white/5">
-                  <th className="text-left py-3 px-6 text-xs font-medium text-muted-foreground uppercase tracking-wider">User</th>
-                  <th className="text-left py-3 px-6 text-xs font-medium text-muted-foreground uppercase tracking-wider">Action</th>
-                  <th className="text-left py-3 px-6 text-xs font-medium text-muted-foreground uppercase tracking-wider">Time</th>
-                  <th className="text-right py-3 px-6 text-xs font-medium text-muted-foreground uppercase tracking-wider">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {recentActivity.map((activity) => (
-                  <tr key={activity.id} className="hover:bg-white/5 transition-colors">
-                    <td className="py-4 px-6">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-neon-cyan to-neon-purple flex items-center justify-center text-xs font-bold text-white">
-                          {activity.user.charAt(0)}
-                        </div>
-                        <span className="font-medium text-foreground">{activity.user}</span>
-                      </div>
-                    </td>
-                    <td className="py-4 px-6 text-sm text-foreground/80">{activity.action}</td>
-                    <td className="py-4 px-6 text-sm text-muted-foreground">{activity.time}</td>
-                    <td className="py-4 px-6 text-right">
-                      <span className={cn(
-                        "inline-flex px-2 py-1 text-xs font-medium rounded-full",
-                        activity.type === 'payment' && "bg-green-500/20 text-green-400",
-                        activity.type === 'signup' && "bg-blue-500/20 text-blue-400",
-                        activity.type === 'chat' && "bg-purple-500/20 text-purple-400",
-                        activity.type === 'login' && "bg-gray-500/20 text-gray-400"
-                      )}>
-                        {activity.type}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      </div>
+          {sessions.length === 0 ? (
+            <div className="px-4 py-10 text-center sm:px-6">
+              <p className="text-sm text-gray-400">No saved chats yet.</p>
+              <Link href="/chat" className="mt-3 inline-flex text-sm font-medium text-white underline">
+                Start chatting
+              </Link>
+            </div>
+          ) : (
+            <ul className="divide-y divide-white/10">
+              {sessions.slice(0, 12).map((session) => (
+                <li key={session.id}>
+                  <button
+                    type="button"
+                    onClick={() => openSession(session.id)}
+                    className="flex w-full min-h-[52px] items-center gap-3 px-4 py-3 text-left sm:px-6"
+                  >
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-sm font-bold text-black">
+                      {(session.title || 'N').charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-white">{session.title || 'New Chat'}</p>
+                      <p className="text-xs text-gray-500">
+                        {session.messages.length} messages · {ago(session.date)}
+                      </p>
+                    </div>
+                    <ArrowUpRight className="h-4 w-4 shrink-0 text-gray-500" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </main>
     </div>
-  )
-}
-
-// Icon components for quick actions
-function SettingsIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-    </svg>
-  )
-}
-
-function CrownIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3l3.5 7L12 7l3.5 3L19 3M5 21h14M6 18v3M18 18v3M12 7v14" />
-    </svg>
-  )
-}
-
-function DownloadIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-    </svg>
-  )
-}
-
-function RefreshIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-    </svg>
   )
 }
