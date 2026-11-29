@@ -2,18 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import {
-  Activity,
   ArrowUpRight,
   Clock,
-  Crown,
-  Download,
-  MessageSquare,
   RefreshCw,
-  Settings,
   Sparkles,
-  User,
 } from 'lucide-react'
 import SiteHeader from '@/components/layout/SiteHeader'
 import { getSessionUser, type SessionUser } from '@/lib/session'
@@ -101,16 +94,7 @@ function readPlan(): 'Free' | 'Pro' {
   return 'Free'
 }
 
-function ago(date: Date) {
-  const s = Math.max(0, (Date.now() - date.getTime()) / 1000)
-  if (s < 45) return 'just now'
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-}
-
 export default function DashboardPage() {
-  const router = useRouter()
   const [user, setUser] = useState<SessionUser | null>(null)
   const [sessions, setSessions] = useState<ChatSession[]>([])
   const [guestCount, setGuestCount] = useState(0)
@@ -198,31 +182,6 @@ export default function DashboardPage() {
   const maxBar = Math.max(1, ...chart.map((d) => d.count))
   const clock = formatClock(now, tz)
 
-  const openSession = (id: string) => {
-    try {
-      sessionStorage.setItem('nexus_open_session', id)
-    } catch {
-      /* ignore */
-    }
-    router.push('/chat')
-  }
-
-  const exportData = () => {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      timeZone: tz,
-      user: user ? { name: user.name, email: user.email } : null,
-      sessions,
-    }
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'nexus-dashboard.json'
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
   return (
     <div className="page-shell min-h-screen">
       <SiteHeader />
@@ -286,8 +245,7 @@ export default function DashboardPage() {
           </article>
         </div>
 
-        <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <section className="liquid-panel rounded-2xl p-4 sm:p-6 lg:col-span-2">
+        <section className="liquid-panel rounded-2xl p-4 sm:p-6">
             <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="font-semibold text-white">Your chat volume</h2>
@@ -326,78 +284,6 @@ export default function DashboardPage() {
               <p className="mt-3 text-center text-sm text-gray-500">No messages yet. Open Chat to start.</p>
             )}
           </section>
-
-          <section className="liquid-panel rounded-2xl p-4 sm:p-6">
-            <h2 className="mb-4 font-semibold text-white">Quick actions</h2>
-            <div className="flex flex-col gap-2">
-              <Link href="/chat" className="liquid-glass-primary inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-black">
-                <MessageSquare className="h-4 w-4" />
-                New chat
-              </Link>
-              <Link href="/profile" className="liquid-glass inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm text-white">
-                <User className="h-4 w-4" />
-                Profile
-              </Link>
-              <Link href="/settings" className="liquid-glass inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm text-white">
-                <Settings className="h-4 w-4" />
-                Settings
-              </Link>
-              <Link href="/pricing" className="liquid-glass inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm text-white">
-                <Crown className="h-4 w-4" />
-                Upgrade
-              </Link>
-              <button
-                type="button"
-                onClick={exportData}
-                className="inline-flex h-11 items-center gap-2 rounded-xl px-4 text-left text-sm text-gray-300"
-              >
-                <Download className="h-4 w-4" />
-                Export my chats
-              </button>
-            </div>
-          </section>
-        </div>
-
-        <section className="liquid-panel overflow-hidden rounded-2xl">
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-6">
-            <div>
-              <h2 className="font-semibold text-white">Recent chats</h2>
-              <p className="text-sm text-gray-400">Tap a thread to open it</p>
-            </div>
-            <Activity className="h-5 w-5 text-gray-500" />
-          </div>
-          {sessions.length === 0 ? (
-            <div className="px-4 py-10 text-center sm:px-6">
-              <p className="text-sm text-gray-400">No saved chats yet.</p>
-              <Link href="/chat" className="mt-3 inline-flex text-sm font-medium text-white underline">
-                Start chatting
-              </Link>
-            </div>
-          ) : (
-            <ul className="divide-y divide-white/10">
-              {sessions.slice(0, 12).map((session) => (
-                <li key={session.id}>
-                  <button
-                    type="button"
-                    onClick={() => openSession(session.id)}
-                    className="flex w-full min-h-[52px] items-center gap-3 px-4 py-3 text-left sm:px-6"
-                  >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-sm font-bold text-black">
-                      {(session.title || 'N').charAt(0).toUpperCase()}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-white">{session.title || 'New Chat'}</p>
-                      <p className="text-xs text-gray-500">
-                        {session.messages.length} messages · {ago(session.date)}
-                      </p>
-                    </div>
-                    <ArrowUpRight className="h-4 w-4 shrink-0 text-gray-500" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
       </main>
     </div>
   )
