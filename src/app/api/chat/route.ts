@@ -518,6 +518,13 @@ export async function POST(request: NextRequest) {
 
 ${buildClockContext(new Date(), userTz, message)}
 
+Knowledge:
+- "Today", "aaj", "this year", and "current time" always use the AUTHORITATIVE CLOCK above — never a training cutoff.
+- You have deep world knowledge of the past: history, science, geography, culture, sports, films, politics, and technology across many years and centuries. Answer those questions directly with names, dates, and facts.
+- Do not say you lack knowledge of previous years. Do not refuse history because of a cutoff date.
+- You are not omniscient: you do not know private unpublished facts or the future. For live breaking news after the clock date, say what is established and what you cannot verify.
+- If asked whether you know "everything": you know a very wide range of the past plus the live clock for now — then answer the actual question.
+
 Style:
 - Start with the actual answer in the first 1-2 sentences. No greetings, no "Sure!", no filler.
 - Use clean markdown: ## headings, bullets, numbered steps, tables, and fenced code with a language tag.
