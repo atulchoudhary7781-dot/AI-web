@@ -4,6 +4,13 @@ import { extractFileContent } from '@/lib/extractFile'
 import { creatorAnswer, isCreatorQuestion } from '@/lib/creator'
 import { isOpenRouterFreeModel, isWorkingModel, workingModelIds } from '@/lib/models'
 import { consumeLoggedInChat, normalizeEmail } from '@/lib/userQuota'
+import {
+  asLocale,
+  asTimeZone,
+  buildClockContext,
+  clockAnswer,
+  isPureClockQuestion,
+} from '@/lib/clock'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -420,6 +427,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ response: creatorAnswer(message) })
     }
 
+    const userTz = asTimeZone(body.timezone)
+    const userLocale = asLocale(body.locale)
+    if (isPureClockQuestion(message)) {
+      return NextResponse.json({ response: clockAnswer(message, userTz, userLocale) })
+    }
+
     const userEmail = normalizeEmail(body.userEmail) || normalizeEmail(request.headers.get('x-user-email'))
     if (userEmail) {
       try {
@@ -502,6 +515,8 @@ export async function POST(request: NextRequest) {
     }
 
     const systemPrompt = `You are NEXUS AI. Write like a top Arena benchmark model: direct, structured, and complete.
+
+${buildClockContext(new Date(), userTz, message)}
 
 Style:
 - Start with the actual answer in the first 1-2 sentences. No greetings, no "Sure!", no filler.

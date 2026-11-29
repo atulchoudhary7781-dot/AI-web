@@ -299,6 +299,12 @@ export default function FullScreenChat({
       content: item.content.slice(0, 4000),
     }))
     const payload: Record<string, unknown> = { message: content, model: modelId, history }
+    try {
+      payload.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+      payload.locale = navigator.language
+    } catch {
+      /* keep server UTC fallback */
+    }
     const email = (userEmail || (isLoggedIn ? getSessionUser()?.email : '') || '').trim()
     if (email) payload.userEmail = email
     if (attached?.base64) {
