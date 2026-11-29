@@ -424,6 +424,8 @@ export default function FullScreenChat({
                   message={message}
                   copied={copiedId === message.id}
                   onCopy={() => handleCopy(message.content, message.id)}
+                  onRecommend={handleSend}
+                  recommendDisabled={!canChat || limitLocked || isTyping}
                 />
               ))}
               {isTyping && <TypingIndicator />}
@@ -630,6 +632,23 @@ function MessageActions({
   )
 }
 
+function splitRecommended(content: string): { body: string; tips: string[] } {
+  const match = content.match(/\n(?:#{1,3}\s*)?(?:\*\*)?Recommended(?:\*\*)?:?\s*\n([\s\S]*)$/i)
+  if (!match || match.index == null) return { body: content, tips: [] }
+  const tips = match[1]
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/^\s*[-*•]\s+/, '')
+        .replace(/^\s*\d+[.)]\s+/, '')
+        .replace(/\*\*/g, '')
+        .trim()
+    )
+    .filter((line) => line.length > 1 && !/^recommended:?$/i.test(line))
+    .slice(0, 6)
+  return { body: content.slice(0, match.index).trimEnd(), tips }
+}
+
 function MarkdownAnswer({ content }: { content: string }) {
   return (
     <div className="answer-prose">
@@ -686,14 +705,19 @@ function MessageBubble({
   message,
   copied,
   onCopy,
+  onRecommend,
+  recommendDisabled = false,
 }: {
   message: ChatMessage
   copied: boolean
   onCopy: () => void
+  onRecommend?: (text: string) => void
+  recommendDisabled?: boolean
 }) {
   const isUser = message.role === 'user'
 
   if (!isUser) {
+    const { body, tips } = splitRecommended(message.content)
     return (
       <article className="mx-auto w-full max-w-[720px] animate-slide-up">
         <div className="flex items-start gap-3">
@@ -701,7 +725,23 @@ function MessageBubble({
             <Bot className="h-4 w-4 text-white" />
           </div>
           <div className="min-w-0 flex-1">
-            <MarkdownAnswer content={message.content} />
+            <MarkdownAnswer content={body} />
+            {tips.length > 0 && (
+              <div className="recommend-block">
+                <p className="recommend-label">Recommended</p>
+                {tips.map((tip) => (
+                  <button
+                    key={tip}
+                    type="button"
+                    className="recommend-chip"
+                    disabled={recommendDisabled}
+                    onClick={() => onRecommend?.(tip)}
+                  >
+                    {tip}
+                  </button>
+                ))}
+              </div>
+            )}
             <MessageActions copied={copied} onCopy={onCopy} />
           </div>
         </div>

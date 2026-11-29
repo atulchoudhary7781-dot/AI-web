@@ -302,8 +302,8 @@ export function clockAnswer(
   }
 
   const rec = hindi
-    ? `\n\n**Recommended**\n- Kisi aur shehar ka time poochho, jaise London ya Tokyo.\n- UTC mein convert karke poochho.\n- Aaj ki date words mein likhwao.`
-    : `\n\n**Recommended**\n- Ask the time in another city, like London or Tokyo.\n- Convert this moment to UTC.\n- Get today's date written out in full.`
+    ? `\n\n**Recommended**\n- London ka time kya hai?\n- UTC mein abhi kitne baje hain?\n- Aaj ki date poori likho.`
+    : `\n\n**Recommended**\n- What time is it in London?\n- What is the time in UTC right now?\n- Write today's date in full.`
 
   return `${lines.join('\n')}${rec}`
 }
