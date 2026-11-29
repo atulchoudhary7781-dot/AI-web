@@ -11,6 +11,7 @@ import {
   clockAnswer,
   isPureClockQuestion,
 } from '@/lib/clock'
+import { formatSearchContext, needsLiveWeb, searchWeb } from '@/lib/webSearch'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -524,6 +525,7 @@ Knowledge:
 - Do not say you lack knowledge of previous years. Do not refuse history because of a cutoff date.
 - You are not omniscient: you do not know private unpublished facts or the future. For live breaking news after the clock date, say what is established and what you cannot verify.
 - If asked whether you know "everything": you know a very wide range of the past plus the live clock for now — then answer the actual question.
+- Web search is always on. When LIVE WEB SEARCH results are in the messages, ground today/current-event answers in those sources and name them.
 
 Style:
 - Start with the actual answer in the first 1-2 sentences. No greetings, no "Sure!", no filler.
@@ -545,6 +547,18 @@ Style:
     const history = asChatHistory(body.history)
     for (const item of history) {
       messages.push(item)
+    }
+
+    if (needsLiveWeb(message)) {
+      try {
+        const hits = await searchWeb(message, userTz)
+        const webBlock = formatSearchContext(hits, new Date().toISOString())
+        if (webBlock) {
+          messages.push({ role: 'system', content: webBlock })
+        }
+      } catch {
+        /* chat still answers without search */
+      }
     }
 
     // If image is provided, create vision message with image
@@ -593,7 +607,7 @@ Style:
 
       // Check cache first for short text-only messages
       const cacheKey = message.toLowerCase().trim()
-      if (!extractedFileText && history.length === 0 && responseCache.has(cacheKey)) {
+      if (!extractedFileText && history.length === 0 && !needsLiveWeb(message) && responseCache.has(cacheKey)) {
         return withQuota(NextResponse.json({ response: responseCache.get(cacheKey) }))
       }
 
@@ -612,7 +626,7 @@ Style:
       })
 
       // Cache the response (optional - cache up to 100 entries)
-      if (responseCache.size < 100 && history.length === 0) {
+      if (responseCache.size < 100 && history.length === 0 && !needsLiveWeb(message)) {
         responseCache.set(cacheKey, aiResponse)
       }
 

@@ -240,6 +240,13 @@ export function looksLikeClockQuestion(message: string): boolean {
 
 export function isPureClockQuestion(message: string): boolean {
   if (!looksLikeClockQuestion(message)) return false
+  if (
+    /\b(news|headline|headlines|weather|score|stock|price|election|match|kya hua|update|trending|gold rate|petrol)\b/i.test(
+      message
+    )
+  ) {
+    return false
+  }
   const words = message.trim().split(/\s+/).length
   return words <= 16
 }
