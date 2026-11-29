@@ -1,430 +1,305 @@
 'use client'
 
-import React, { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { 
-  Check, X, Zap, Crown, Building2, 
-  ArrowRight, Star, Sparkles, Lock, Clock
-} from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { cn } from '@/lib/utils'
+import { Building2, Check, ChevronDown, Clock, Crown, Lock, Sparkles, X } from 'lucide-react'
 import SiteHeader from '@/components/layout/SiteHeader'
 
-// Pricing plans data
-const plans = [
+type Currency = 'USD' | 'INR' | 'EUR' | 'GBP' | 'AED' | 'JPY'
+type Period = 'monthly' | 'yearly'
+
+const CURRENCIES: { id: Currency; label: string }[] = [
+  { id: 'USD', label: 'USD $' },
+  { id: 'INR', label: 'INR ₹' },
+  { id: 'EUR', label: 'EUR €' },
+  { id: 'GBP', label: 'GBP £' },
+  { id: 'AED', label: 'AED د.إ' },
+  { id: 'JPY', label: 'JPY ¥' },
+]
+
+/** USD units per 1 USD. Display only — billed later in the selected currency. */
+const USD_RATES: Record<Currency, number> = {
+  USD: 1,
+  INR: 91,
+  EUR: 0.91,
+  GBP: 0.76,
+  AED: 3.67,
+  JPY: 157,
+}
+
+const LOCALE: Record<Currency, string> = {
+  USD: 'en-US',
+  INR: 'en-IN',
+  EUR: 'de-DE',
+  GBP: 'en-GB',
+  AED: 'en-AE',
+  JPY: 'ja-JP',
+}
+
+const PLANS = [
   {
     id: 'free',
     name: 'Free',
-    price: 0,
-    period: '/month',
-    description: 'Perfect for getting started',
+    usdMonth: 0,
+    description: 'Live now. Guest or signed in.',
     icon: Sparkles,
-    color: 'gray',
     features: [
-      { text: '50 messages per day', included: true },
-      { text: 'Basic AI responses', included: true },
-      { text: 'Chat history (7 days)', included: true },
-      { text: 'Community support', included: true },
-      { text: 'Image analysis', included: false },
-      { text: 'Voice input', included: false },
-      { text: 'Priority support', included: false },
-      { text: 'API access', included: false },
+      { text: '6 chats a day as a guest', on: true },
+      { text: '30 chats a day after login (local midnight)', on: true },
+      { text: 'Live web for today and news', on: true },
+      { text: 'Clock for your place, or a named city', on: true },
+      { text: 'Files and images in chat', on: true },
+      { text: 'History on this device', on: true },
+      { text: 'Priority queue', on: false },
+      { text: 'Team seats', on: false },
     ],
     cta: 'Get Started',
-    popular: false,
+    href: '/signup',
+    soon: false,
   },
   {
     id: 'pro',
     name: 'Pro',
-    price: 9,
-    period: '/month',
-    description: 'For power users and professionals',
+    usdMonth: 20,
+    description: 'More chats. Same product, fewer limits.',
     icon: Crown,
-    color: 'orange',
-    locked: true,
-    lockMessage: 'Coming Soon with Subscription',
     features: [
-      { text: 'Unlimited messages', included: true },
-      { text: 'Advanced AI (GPT-4)', included: true },
-      { text: 'Unlimited chat history', included: true },
-      { text: 'Email support', included: true },
-      { text: 'Image analysis', included: true },
-      { text: 'Voice input', included: true },
-      { text: 'Priority support', included: false },
-      { text: 'API access', included: false },
+      { text: '300 chats a day', on: true },
+      { text: 'Everything in Free', on: true },
+      { text: 'Longer saved history', on: true },
+      { text: 'Priority replies', on: true },
+      { text: 'Files and images', on: true },
+      { text: 'Email support', on: true },
+      { text: 'Team seats', on: false },
+      { text: 'Custom models', on: false },
     ],
-    cta: 'Coming Soon 🔒',
-    popular: true,
+    cta: 'Coming soon',
+    href: null,
+    soon: true,
   },
   {
     id: 'enterprise',
     name: 'Enterprise',
-    price: 29,
-    period: '/month',
-    description: 'For teams and businesses',
+    usdMonth: 49,
+    description: 'For teams that need a seat and a bill.',
     icon: Building2,
-    color: 'amber',
-    locked: true,
-    lockMessage: 'Coming Soon with Subscription',
     features: [
-      { text: 'Everything in Pro', included: true },
-      { text: 'Custom AI models', included: true },
-      { text: 'Team collaboration', included: true },
-      { text: 'Dedicated support', included: true },
-      { text: 'Advanced analytics', included: true },
-      { text: 'Custom integrations', included: true },
-      { text: 'SLA guarantee', included: true },
-      { text: 'Full API access', included: true },
+      { text: 'Everything in Pro', on: true },
+      { text: 'Shared workspace', on: true },
+      { text: 'Admin controls', on: true },
+      { text: 'Usage export', on: true },
+      { text: 'Dedicated support', on: true },
+      { text: 'Invoice / PO', on: true },
+      { text: 'SSO', on: true },
+      { text: 'Custom models', on: true },
     ],
-    cta: 'Coming Soon 🔒',
-    popular: false,
+    cta: 'Coming soon',
+    href: null,
+    soon: true,
   },
 ]
 
-// FAQ data
-const faqs = [
-  {
-    question: 'Can I switch plans later?',
-    answer: 'Yes! You can upgrade or downgrade your plan at any time. Changes take effect immediately.',
-  },
-  {
-    question: 'What payment methods do you accept?',
-    answer: 'We accept all major credit cards, PayPal, and bank transfers for Enterprise plans.',
-  },
-  {
-    question: 'Is there a free trial for Pro?',
-    answer: 'Yes! Pro comes with a 7-day free trial. No credit card required to start.',
-  },
-  {
-    question: 'Can I cancel anytime?',
-    answer: 'Absolutely. Cancel anytime with no questions asked. Your access continues until the end of billing period.',
-  },
-]
+function money(usd: number, currency: Currency) {
+  const value = usd * USD_RATES[currency]
+  return new Intl.NumberFormat(LOCALE[currency], {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: currency === 'JPY' || value >= 100 ? 0 : 2,
+  }).format(value)
+}
+
+function detectCurrency(): Currency {
+  if (typeof window === 'undefined') return 'USD'
+  const stored = localStorage.getItem('nexus_currency') as Currency | null
+  if (stored && USD_RATES[stored]) return stored
+  const lang = (navigator.language || '').toLowerCase()
+  let tz = ''
+  try {
+    tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+  } catch {
+    /* ignore */
+  }
+  if (lang.includes('-in') || tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') return 'INR'
+  if (lang.startsWith('ja') || tz.startsWith('Asia/Tokyo')) return 'JPY'
+  if (lang.includes('-ae') || tz === 'Asia/Dubai') return 'AED'
+  if (lang.startsWith('en-gb') || tz === 'Europe/London') return 'GBP'
+  if (lang.startsWith('de') || lang.startsWith('fr') || lang.startsWith('es') || tz.startsWith('Europe/')) return 'EUR'
+  return 'USD'
+}
 
 export default function PricingPage() {
-  const [billingPeriod, setBillingPeriod] = useState<'monthly' | 'yearly'>('monthly')
-  const [selectedPlan, setSelectedPlan] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
+  const [period, setPeriod] = useState<Period>('monthly')
+  const [currency, setCurrency] = useState<Currency>('USD')
 
-  // Calculate yearly discount
-  const getPrice = (basePrice: number) => {
-    return billingPeriod === 'yearly' ? Math.floor(basePrice * 0.8) : basePrice
+  useEffect(() => {
+    setCurrency(detectCurrency())
+  }, [])
+
+  const setCur = (next: Currency) => {
+    setCurrency(next)
+    localStorage.setItem('nexus_currency', next)
   }
 
-  // Handle plan selection
-  const handleSelectPlan = async (planId: string) => {
-    setSelectedPlan(planId)
-    
-    if (planId === 'free') {
-      // Redirect to signup/login
-      window.location.href = '/signup?plan=free'
-      return
-    }
+  const yearlyFactor = 0.8
 
-    if (planId === 'enterprise') {
-      // Open contact form or email
-      window.location.href = 'mailto:sales@nexusai.app?subject=Enterprise Plan Inquiry'
-      return
-    }
-
-    setIsLoading(true)
-
-    try {
-      // Create Stripe checkout session
-      const response = await fetch('/api/stripe/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          planId,
-          billingPeriod,
-        }),
-      })
-
-      const data = await response.json()
-
-      if (data.url) {
-        window.location.href = data.url
-      } else {
-        throw new Error(data.error || 'Failed to create checkout session')
-      }
-    } catch (error) {
-      console.error('Checkout error:', error)
-      alert('Something went wrong. Please try again.')
-    } finally {
-      setIsLoading(false)
-    }
-  }
+  const rows = useMemo(
+    () =>
+      PLANS.map((plan) => {
+        const month = period === 'yearly' ? plan.usdMonth * yearlyFactor : plan.usdMonth
+        const yearSave = plan.usdMonth * 12 - plan.usdMonth * yearlyFactor * 12
+        return { ...plan, month, yearSave }
+      }),
+    [period],
+  )
 
   return (
-    <div className="page-shell pricing-page-container">
+    <div className="page-shell min-h-screen">
       <SiteHeader />
-      <div className="pt-8 sm:pt-14 pb-12 sm:pb-16 px-3 sm:px-4">
-        <div className="max-w-4xl mx-auto text-center">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-neon-cyan/10 border border-neon-cyan/20 mb-6">
-            <Star className="w-4 h-4 text-neon-cyan" />
-            <span className="text-sm font-medium text-neon-cyan">Simple, transparent pricing</span>
-          </div>
-          
-          <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold font-display mb-4 sm:mb-6">
-            <span className="gradient-text-nexus">Choose Your Plan</span>
-          </h1>
-          
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto mb-8">
-            Choose the perfect plan for your needs. All plans include core NEXUS AI features.
+      <div className="mx-auto w-full max-w-6xl px-3 py-8 sm:px-4 sm:py-12 md:px-8">
+        <div className="mx-auto max-w-2xl text-center">
+          <h1 className="text-3xl font-bold text-white sm:text-4xl">Pricing</h1>
+          <p className="mt-3 text-sm text-gray-400 sm:text-base">
+            Free is live. Pro and Enterprise prices below — checkout comes next.
           </p>
+        </div>
 
-          {/* Billing Toggle */}
-          <div className="flex items-center justify-center gap-4 mb-12">
-            <span className={cn(
-              "text-sm font-medium transition-colors",
-              billingPeriod === 'monthly' ? "text-foreground" : "text-muted-foreground"
-            )}>
-              Monthly
-            </span>
-            
-            <button
-              onClick={() => setBillingPeriod(prev => prev === 'monthly' ? 'yearly' : 'monthly')}
-              className={cn(
-                "relative w-[60px] h-[32px] rounded-full transition-all duration-300 border-2 shadow-lg",
-                billingPeriod === 'yearly' 
-                  ? "bg-neon-cyan border-neon-cyan shadow-neon-cyan/30" 
-                  : "bg-gray-700 border-gray-600 shadow-gray-800/50"
-              )}
-              aria-label="Toggle billing period"
-            >
-              <span
-                className={cn(
-                  "absolute top-[3px] w-[22px] h-[22px] rounded-full bg-white transition-all duration-300 shadow-md",
-                  billingPeriod === 'yearly' ? "translate-x-[28px]" : "translate-x-[3px]",
-                  "flex items-center justify-center text-[10px] font-bold text-gray-700"
-                )}
+        <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-4">
+          <div className="flex rounded-full border border-[#2a2a2a] p-1">
+            {(['monthly', 'yearly'] as const).map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setPeriod(item)}
+                className={`h-10 min-w-[6.5rem] rounded-full px-4 text-sm capitalize ${
+                  period === item ? 'bg-white font-semibold text-black' : 'text-gray-300'
+                }`}
               >
-                {billingPeriod === 'yearly' ? '✓' : ''}
-              </span>
-            </button>
-            
-            <span className={cn(
-              "text-sm font-medium transition-colors flex items-center gap-2",
-              billingPeriod === 'yearly' ? "text-foreground" : "text-muted-foreground"
-            )}>
-              Yearly
-              <span className="px-2 py-0.5 text-xs bg-green-500/20 text-green-400 rounded-full">
-                Save 20%
-              </span>
-            </span>
+                {item}
+              </button>
+            ))}
           </div>
-        </div>
-      </div>
-
-      <div className="max-w-6xl mx-auto px-3 sm:px-4 pb-16 sm:pb-20 overflow-visible">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 lg:gap-8 pt-4 sm:pt-6 overflow-visible">
-          {plans.map((plan) => (
-            <Card
-              key={plan.id}
-              variant={plan.locked ? 'locked' : (plan.popular ? 'neon' : 'glass')}
-              className={cn(
-                "relative overflow-visible p-6 sm:p-8 pt-10 transition-all duration-300",
-                plan.locked ? "opacity-90" : "hover:scale-[1.02]",
-                plan.popular && !plan.locked && "ring-2 ring-neon-cyan shadow-lg shadow-neon-cyan/20",
-                plan.locked && "border-yellow-500/30 bg-gray-900/50"
-              )}
+          <label className="relative inline-flex h-11 items-center">
+            <span className="sr-only">Currency</span>
+            <select
+              value={currency}
+              onChange={(e) => setCur(e.target.value as Currency)}
+              className="h-11 appearance-none rounded-full border border-[#2a2a2a] bg-[#111] py-2 pl-4 pr-10 text-sm text-white outline-none"
             >
-              {/* Popular Badge */}
-              {plan.popular && !plan.locked && (
-                <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
-                  <div className="px-4 py-1 bg-gradient-to-r from-neon-cyan to-neon-purple rounded-full text-xs font-bold text-black">
-                    MOST POPULAR ⭐
-                  </div>
-                </div>
-              )}
+              {CURRENCIES.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-gray-400" />
+          </label>
+        </div>
+        {period === 'yearly' && (
+          <p className="mt-3 text-center text-sm text-gray-400">Yearly is 20% off the monthly price.</p>
+        )}
 
-              {/* Locked Badge */}
-              {plan.locked && (
-                <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
-                  <div className="px-4 py-1 bg-gradient-to-r from-yellow-500 to-amber-500 rounded-full text-xs font-bold text-black flex items-center gap-1">
-                    <Lock className="w-3 h-3" />
-                    COMING SOON
-                  </div>
-                </div>
-              )}
-
-              {/* Plan Header */}
-              <div className="text-center mb-8">
-                <div className={cn(
-                  "inline-flex p-3 rounded-xl mb-4",
-                  plan.color === 'orange' && "bg-neon-cyan/10",
-                  plan.color === 'amber' && "bg-neon-purple/10",
-                  plan.color === 'gray' && "bg-white/10"
-                )}>
-                  <plan.icon className={cn(
-                    "w-8 h-8",
-                    plan.color === 'orange' && "text-neon-cyan",
-                    plan.color === 'amber' && "text-neon-purple",
-                    plan.color === 'gray' && "text-muted-foreground"
-                  )} />
-                </div>
-                
-                <h3 className="text-xl font-bold text-foreground mb-2">{plan.name}</h3>
-                <p className="text-sm text-muted-foreground">{plan.description}</p>
-                
-                <div className="mt-4 flex items-baseline justify-center gap-1">
-                  <span className="text-5xl font-bold text-foreground">${getPrice(plan.price)}</span>
-                  <span className="text-lg text-muted-foreground">{plan.period}</span>
-                </div>
-                
-                {billingPeriod === 'yearly' && plan.price > 0 && (
-                  <p className="text-sm text-green-400 mt-2">
-                    Save ${plan.price * 2.4}/year
+        <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-5">
+          {rows.map((plan) => {
+            const Icon = plan.icon
+            return (
+              <article
+                key={plan.id}
+                className={`liquid-panel relative rounded-2xl p-5 sm:p-6 ${plan.id === 'pro' ? 'border-white/20' : ''}`}
+              >
+                {plan.soon && (
+                  <p className="mb-4 inline-flex items-center gap-1 rounded-full border border-[#2a2a2a] px-3 py-1 text-xs font-semibold text-white">
+                    <Lock className="h-3 w-3" />
+                    Coming soon
                   </p>
                 )}
-              </div>
-
-              {/* Features List */}
-              <ul className="space-y-3 mb-8">
-                {plan.features.map((feature, index) => (
-                  <li key={index} className="flex items-start gap-3">
-                    {feature.included ? (
-                      <Check className="w-5 h-5 text-green-400 shrink-0 mt-0.5" />
-                    ) : (
-                      <X className="w-5 h-5 text-gray-600 shrink-0 mt-0.5" />
-                    )}
-                    <span className={cn(
-                      "text-sm",
-                      feature.included ? "text-foreground/80" : "text-muted-foreground/50"
-                    )}>
-                      {feature.text}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-
-              {/* CTA Button */}
-              {plan.locked ? (
-                <div className="w-full">
-                  <Button
-                    variant="locked"
-                    className="w-full cursor-not-allowed"
-                    disabled={true}
-                  >
-                    <Lock className="w-4 h-4 mr-2" />
-                    Coming Soon with Subscription
-                  </Button>
-                  <p className="text-xs text-center text-yellow-400 mt-2 flex items-center justify-center gap-1">
-                    <Clock className="w-3 h-3" />
-                    Subscription feature coming soon!
-                  </p>
+                {!plan.soon && (
+                  <p className="mb-4 inline-flex rounded-full bg-white px-3 py-1 text-xs font-semibold text-black">Live</p>
+                )}
+                <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-white/10">
+                  <Icon className="h-5 w-5 text-white" />
                 </div>
-              ) : (
-                <Button
-                  variant={plan.popular ? 'neon' : plan.id === 'enterprise' ? 'neonOutline' : 'outline'}
-                  className="w-full"
-                  onClick={() => handleSelectPlan(plan.id)}
-                  disabled={isLoading}
-                >
-                  {isLoading && selectedPlan === plan.id ? (
-                    <>
-                      <LoadingSpinner />
-                      Processing...
-                    </>
-                  ) : (
-                    <>
-                      {plan.cta}
-                      <ArrowRight className="w-4 h-4 ml-2" />
-                    </>
-                  )}
-                </Button>
-              )}
-            </Card>
-          ))}
+                <h2 className="text-xl font-bold text-white">{plan.name}</h2>
+                <p className="mt-1 text-sm text-gray-400">{plan.description}</p>
+                <p className="mt-5 flex items-end gap-1">
+                  <span className="text-4xl font-bold tabular-nums text-white">
+                    {plan.usdMonth === 0 ? 'Free' : money(plan.month, currency)}
+                  </span>
+                  {plan.usdMonth > 0 && <span className="pb-1 text-sm text-gray-400">/ month</span>}
+                </p>
+                {period === 'yearly' && plan.usdMonth > 0 && (
+                  <p className="mt-1 text-sm text-gray-400">
+                    Billed {money(plan.month * 12, currency)} / year · save {money(plan.yearSave, currency)}
+                  </p>
+                )}
+                <ul className="mt-6 space-y-2.5">
+                  {plan.features.map((feature) => (
+                    <li key={feature.text} className="flex items-start gap-2 text-sm">
+                      {feature.on ? (
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
+                      ) : (
+                        <X className="mt-0.5 h-4 w-4 shrink-0 text-gray-600" />
+                      )}
+                      <span className={feature.on ? 'text-gray-200' : 'text-gray-600'}>{feature.text}</span>
+                    </li>
+                  ))}
+                </ul>
+                {plan.href ? (
+                  <Link
+                    href={plan.href}
+                    className="liquid-glass-primary mt-8 inline-flex h-11 w-full items-center justify-center rounded-full text-sm font-semibold text-black"
+                  >
+                    {plan.cta}
+                  </Link>
+                ) : (
+                  <p className="mt-8 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[#2a2a2a] text-sm text-gray-400">
+                    <Clock className="h-4 w-4" />
+                    {plan.cta}
+                  </p>
+                )}
+              </article>
+            )
+          })}
         </div>
-      </div>
 
-      {/* FAQ Section */}
-      <div className="max-w-3xl mx-auto px-4 pb-20">
-        <h2 className="text-3xl font-bold font-display text-center mb-12 gradient-text-nexus">
-          Frequently Asked Questions
-        </h2>
-        
-        <div className="space-y-4">
-          {faqs.map((faq, index) => (
-            <FAQItem key={index} question={faq.question} answer={faq.answer} />
-          ))}
-        </div>
-      </div>
-
-      {/* CTA Section */}
-      <div className="py-20 px-4">
-        <div className="max-w-4xl mx-auto text-center glass-strong rounded-3xl p-6 sm:p-10 md:p-12">
-          <Zap className="w-12 h-12 text-neon-cyan mx-auto mb-6" />
-          <h2 className="text-3xl font-bold font-display text-foreground mb-4">
-            Ready to get started?
-          </h2>
-          <p className="text-muted-foreground mb-8 max-w-xl mx-auto">
-            Join thousands of users already using NEXUS AI to supercharge their productivity.
-          </p>
-          
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link href="/signup">
-              <Button variant="neon" size="lg">
-                Start Free Trial
-                <ArrowRight className="w-5 h-5 ml-2" />
-              </Button>
-            </Link>
-            
-            <Link href="/chat">
-              <Button variant="ghost" size="lg">
-                Try Demo First
-              </Button>
-            </Link>
+        <section className="mx-auto mt-14 max-w-3xl pb-10">
+          <h2 className="mb-6 text-center text-2xl font-bold text-white">Questions</h2>
+          <div className="space-y-3">
+            <Faq
+              q="What does Free include?"
+              a="Guest: 6 chats a day. After login: 30 chats a day, reset at midnight in your timezone. Live web, clock, files, and history on this device."
+            />
+            <Faq
+              q="Are Pro and Enterprise prices final?"
+              a="Those are the listed prices in your currency. Checkout is not live yet — the Free plan is what you can use today."
+            />
+            <Faq
+              q="Which currency will I pay in?"
+              a="Pick USD, INR, EUR, GBP, AED, or JPY. The number on the card is the converted monthly price. We remember your choice on this device."
+            />
+            <Faq
+              q="Can I cancel later?"
+              a="Yes. When paid plans launch, you can cancel anytime. Access stays until the end of the period you paid for."
+            />
           </div>
-        </div>
+        </section>
       </div>
     </div>
   )
 }
 
-// FAQ Item Component
-function FAQItem({ question, answer }: { question: string; answer: string }) {
-  const [isOpen, setIsOpen] = useState(false)
-
+function Faq({ q, a }: { q: string; a: string }) {
+  const [open, setOpen] = useState(false)
   return (
-    <div className="border border-white/10 rounded-xl overflow-hidden transition-all duration-200 hover:border-white/20">
+    <div className="liquid-panel rounded-2xl">
       <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between p-4 text-left sm:p-6"
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-4 text-left sm:px-5"
       >
-        <span className="font-medium text-foreground pr-4">{question}</span>
-        <ChevronIcon isOpen={isOpen} />
+        <span className="font-medium text-white">{q}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-gray-400 ${open ? 'rotate-180' : ''}`} />
       </button>
-      
-      {isOpen && (
-        <div className="px-6 pb-6">
-          <p className="text-muted-foreground leading-relaxed">{answer}</p>
-        </div>
-      )}
+      {open && <p className="px-4 pb-4 text-sm leading-6 text-gray-400 sm:px-5">{a}</p>}
     </div>
-  )
-}
-
-function ChevronIcon({ isOpen }: { isOpen: boolean }) {
-  return (
-    <svg 
-      className={`w-5 h-5 text-muted-foreground transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-      fill="none" 
-      viewBox="0 0 24 24" 
-      stroke="currentColor"
-    >
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-    </svg>
-  )
-}
-
-function LoadingSpinner() {
-  return (
-    <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-current" fill="none" viewBox="0 0 24 24">
-      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.924 3 8.11l2.111-1.819z" />
-    </svg>
   )
 }
