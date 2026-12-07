@@ -79,7 +79,7 @@
     "recharts": "^2.15.4",
     "remark-gfm": "^4.0.1",
     "resend": "^6.24.0",
-    "sharp": "0.35.5",
+    "sharp": "0.35.6",
     "sonner": "^2.0.6",
     "stripe": "^22.6.0",
     "tailwind-merge": "^3.3.1",
@@ -106,7 +106,7 @@
   },
   "overrides": {
     "next-auth": "4.24.15",
-    "sharp": "0.35.5",
+    "sharp": "0.35.6",
     "zod": "4.6.6",
     "js-yaml": "4.3.2",
     "lodash": "4.18.1",
