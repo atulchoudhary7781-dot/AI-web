@@ -69,7 +69,7 @@ export async function createUser(input: {
 
   // Advisory transaction lock makes first-admin bootstrap race-safe across instances.
   return (await db.$transaction(async (tx: any) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(746582103)`
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(746582103)::text`
     const adminCount = await tx.user.count({ where: { role: 'admin' } })
     return tx.user.create({
       data: {
