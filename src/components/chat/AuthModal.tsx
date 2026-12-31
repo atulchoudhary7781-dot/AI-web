@@ -8,7 +8,7 @@ import {
   Image as ImageIcon
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { login as loginAccount, signup as signupAccount } from '@/lib/apiClient'
+import { login as loginAccount } from '@/lib/apiClient'
 
 interface AuthModalProps {
   isOpen: boolean
@@ -84,30 +84,28 @@ export default function AuthModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
-    if (!isLoginMode && !name.trim()) {
-      setError('Name is required')
+    if (!isLoginMode) {
+      // Account creation must always pass through the email OTP verification page.
+      window.location.assign('/signup')
       return
     }
     if (!email.trim()) {
       setError('Email is required')
       return
     }
-    if (!password || password.length < (isLoginMode ? 1 : 8)) {
-      setError(isLoginMode ? 'Enter your password' : 'Password must be at least 8 characters')
+    if (!password) {
+      setError('Enter your password')
       return
     }
 
     setIsLoading(true)
     try {
-      const result = isLoginMode
-        ? await loginAccount(email.trim(), password)
-        : await signupAccount(name.trim(), email.trim(), password)
+      const result = await loginAccount(email.trim(), password)
       const userData = {
         name: result.user.name || result.user.email.split('@')[0],
         email: result.user.email,
       }
-      if (isLoginMode) onLogin(userData)
-      else onSignup(userData)
+      onLogin(userData)
       onClose()
       setName('')
       setEmail('')
@@ -211,7 +209,7 @@ export default function AuthModal({
             Login
           </button>
           <button
-            onClick={() => { setIsLoginMode(false); setError(''); }}
+            onClick={() => { window.location.assign('/signup') }}
             className={`flex-1 py-2 sm:py-2.5 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 ${
               !isLoginMode 
                 ? 'bg-gradient-to-r from-cyan-500 to-violet-600 text-white shadow-lg' 
@@ -356,7 +354,7 @@ export default function AuthModal({
 
           {!isLoginMode && (
             <p className="text-xs leading-relaxed text-gray-400">
-              New accounts start on Free. Paid plans can be selected securely after signup.
+              Sign-up continues on the secure page, where you will verify your email with a one-time code.
             </p>
           )}
 
@@ -389,7 +387,7 @@ export default function AuthModal({
                 ) : (
                   <>
                     <UserPlus className="w-4 h-4 sm:w-5 sm:h-5 mr-1.5 sm:mr-2" />
-                    Create Free Account
+                    Continue to email verification
                   </>
                 )}
                 <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 ml-auto" />
@@ -397,6 +395,15 @@ export default function AuthModal({
             )}
           </Button>
         </form>
+        {isLoginMode && (
+          <button
+            type="button"
+            onClick={() => window.location.assign('/login?method=otp')}
+            className="px-4 pb-3 text-center text-xs text-cyan-300 underline underline-offset-2"
+          >
+            Use an email one-time code instead
+          </button>
+        )}
 
         {/* Benefits Footer - Hidden on small screens if space is tight */}
         <div className="px-3 sm:px-4 pb-4 sm:pb-6 flex-shrink-0">

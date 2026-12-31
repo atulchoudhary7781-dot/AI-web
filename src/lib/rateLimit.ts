@@ -16,6 +16,8 @@ export type RateRule = { limit: number; windowMs: number }
 
 export const RATE_RULES = {
   auth: { limit: 8, windowMs: 60_000 }, // 8/min per IP — login/signup/reset
+  otpRequest: { limit: 4, windowMs: 10 * 60_000 }, // 4 OTP emails per 10 minutes
+  otpVerify: { limit: 10, windowMs: 10 * 60_000 }, // 10 code attempts per 10 minutes
   chat: { limit: 30, windowMs: 60_000 }, // 30/min per IP
   tools: { limit: 15, windowMs: 60_000 }, // 15/min per IP
   upload: { limit: 10, windowMs: 60_000 },

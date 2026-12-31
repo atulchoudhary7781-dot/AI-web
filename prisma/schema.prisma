@@ -178,3 +178,20 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
 }
+
+/// One-time email OTP challenges. Codes are HMAC-hashed; signup password is bcrypt-hashed.
+model OtpChallenge {
+  id            String   @id @default(cuid())
+  email         String
+  purpose       String   // "signup" | "login"
+  codeHash      String
+  name          String?
+  passwordHash  String?
+  attemptCount  Int      @default(0)
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime @default(now())
+
+  @@index([email, purpose, createdAt])
+  @@index([expiresAt])
+}

@@ -130,7 +130,15 @@ export async function login(email: string, password: string) {
 }
 
 export async function signup(name: string, email: string, password: string) {
-  return api.post<{ user: SessionUser }>('/api/auth/signup', { name, email, password })
+  return api.post<{ message: string }>('/api/auth/signup/request-otp', { name, email, password })
+}
+
+export async function requestLoginOtp(email: string) {
+  return api.post<{ message: string }>('/api/auth/login/request-otp', { email })
+}
+
+export async function verifyEmailOtp(email: string, code: string, purpose: 'signup' | 'login') {
+  return api.post<{ user: SessionUser }>('/api/auth/verify-otp', { email, code, purpose })
 }
 
 export async function logout() {

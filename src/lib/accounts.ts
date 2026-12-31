@@ -63,6 +63,7 @@ export async function createUser(input: {
   email: string
   name: string
   passwordHash: string
+  emailVerified?: boolean
 }): Promise<DbUser | null> {
   const db = await loadDb()
   if (!db) throw new Error('database-required')
@@ -77,7 +78,8 @@ export async function createUser(input: {
         name: input.name,
         password: input.passwordHash,
         role: adminCount === 0 ? 'admin' : 'user',
-        emailVerified: false,
+        emailVerified: input.emailVerified ?? false,
+        emailVerifiedAt: input.emailVerified ? new Date() : null,
       },
     })
   })) as DbUser
