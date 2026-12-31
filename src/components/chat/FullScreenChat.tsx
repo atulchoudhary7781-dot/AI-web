@@ -6,11 +6,12 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   Bot, Check, ChevronDown, Copy, FileText, Mic, Paperclip, Send,
-  Sparkles, StopCircle, ThumbsDown, ThumbsUp, User, X
+  Sparkles, StopCircle, ThumbsDown, ThumbsUp, User, Volume2, VolumeX, X
 } from 'lucide-react'
 import { isImageFile, isTextLikeFile } from '@/lib/fileTypes'
 import { DEFAULT_MODEL_ID, WORKING_MODELS } from '@/lib/models'
 import { getSessionUser } from '@/lib/session'
+import { getCsrfToken } from '@/lib/apiClient'
 import { useUiLang } from '@/lib/uiLang'
 
 interface ChatMessage {
@@ -102,6 +103,10 @@ export default function FullScreenChat({
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [attached, setAttached] = useState<AttachedFile | null>(null)
   const [listening, setListening] = useState(false)
+  const [voiceProvider, setVoiceProvider] = useState<'elevenlabs' | 'browser'>('browser')
+  const [voiceOptions, setVoiceOptions] = useState<Array<{ id: string; name: string }>>([])
+  const [selectedVoice, setSelectedVoice] = useState('alloy')
+  const [speakingId, setSpeakingId] = useState<string | null>(null)
   const [modelId, setModelId] = useState(DEFAULT_MODEL_ID)
   const [showModels, setShowModels] = useState(false)
   const [statusNote, setStatusNote] = useState('')
@@ -112,11 +117,41 @@ export default function FullScreenChat({
     setDailyLimit(false)
   }, [userEmail, isLoggedIn])
 
+  useEffect(() => {
+    if (!isLoggedIn) {
+      setVoiceProvider('browser')
+      setVoiceOptions([])
+      return
+    }
+    let cancelled = false
+    fetch('/api/tools/voice-chat', { credentials: 'include', cache: 'no-store' })
+      .then(async (response) => {
+        const data = await response.json()
+        if (!response.ok) throw new Error(data.error || 'Voice setup unavailable')
+        if (cancelled) return
+        const voices = Array.isArray(data.voices) ? data.voices
+          .filter((voice: any) => typeof voice?.id === 'string' && typeof voice?.name === 'string')
+          .slice(0, 100)
+          .map((voice: any) => ({ id: voice.id, name: voice.name })) : []
+        setVoiceOptions(voices)
+        setVoiceProvider(data.provider === 'elevenlabs' && voices.length ? 'elevenlabs' : 'browser')
+        setSelectedVoice((current) => voices.some((voice: { id: string }) => voice.id === current)
+          ? current : (voices[0]?.id || 'alloy'))
+      })
+      .catch(() => {
+        if (!cancelled) setVoiceProvider('browser')
+      })
+    return () => { cancelled = true }
+  }, [isLoggedIn])
+
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const modelMenuRef = useRef<HTMLDivElement>(null)
   const recognitionRef = useRef<any>(null)
+  const recorderRef = useRef<MediaRecorder | null>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const speakGenerationRef = useRef(0)
   const baseInputRef = useRef('')
 
   useEffect(() => {
@@ -130,6 +165,11 @@ export default function FullScreenChat({
   useEffect(() => {
     return () => {
       try { recognitionRef.current?.stop() } catch { /* ignore */ }
+      try { if (recorderRef.current?.state === 'recording') recorderRef.current.stop() } catch { /* ignore */ }
+      audioRef.current?.pause()
+      window.speechSynthesis?.cancel()
+      const objectUrl = audioRef.current?.dataset.objectUrl
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
   }, [])
 
@@ -221,7 +261,24 @@ export default function FullScreenChat({
     }
   }
 
-  const toggleVoice = () => {
+  const postVoiceRequest = async (body: BodyInit, contentType?: string) => {
+    const send = async (forceToken = false) => {
+      const token = await getCsrfToken(forceToken)
+      const headers = new Headers({ 'x-csrf-token': token })
+      if (contentType) headers.set('Content-Type', contentType)
+      return fetch('/api/tools/voice-chat', {
+        method: 'POST', headers, body, credentials: 'include', cache: 'no-store',
+      })
+    }
+    let response = await send()
+    if (response.status === 403) {
+      const error = await response.clone().json().catch(() => null)
+      if (error?.code === 'csrf_missing' || /csrf/i.test(String(error?.error || ''))) response = await send(true)
+    }
+    return response
+  }
+
+  const toggleVoice = async () => {
     if (!canChat) {
       onLoginRequired?.()
       onLoginClick?.()
@@ -231,7 +288,58 @@ export default function FullScreenChat({
 
     if (listening) {
       try { recognitionRef.current?.stop() } catch { /* ignore */ }
+      try { if (recorderRef.current?.state === 'recording') recorderRef.current.stop() } catch { /* ignore */ }
       setListening(false)
+      return
+    }
+
+    // Authenticated accounts use ElevenLabs Scribe; guests or deployments without a key use browser recognition.
+    if (voiceProvider === 'elevenlabs') {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+          showNote('Audio recording needs a recent Chrome, Edge or Safari browser.')
+          return
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        const recorder = new MediaRecorder(stream)
+        recorderRef.current = recorder
+        const chunks: Blob[] = []
+        recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data) }
+        recorder.onstop = async () => {
+          try {
+            const audio = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' })
+            if (audio.size > 4 * 1024 * 1024) {
+              showNote('Recording 4 MB se badi hai. Chhota voice message record karein.')
+              return
+            }
+            const form = new FormData()
+            form.append('action', 'stt')
+            form.append('audio', audio, 'recording.webm')
+            setStatusNote('ElevenLabs voice ko text me badal raha hai…')
+            const response = await postVoiceRequest(form)
+            const data = await response.json().catch(() => ({}))
+            if (!response.ok) throw new Error(data.error || 'Voice transcription failed')
+            if (data.text) {
+              setInputValue((previous) => `${previous.trim()}${previous.trim() ? ' ' : ''}${String(data.text).trim()}`)
+              requestAnimationFrame(resizeInput)
+              showNote('Voice transcript input me add ho gaya')
+            } else {
+              showNote('Koi speech detect nahi hui. Dobara try karein.')
+            }
+          } catch (error) {
+            showNote(error instanceof Error ? error.message : 'Voice transcription failed')
+          } finally {
+            stream.getTracks().forEach((track) => track.stop())
+            setListening(false)
+          }
+        }
+        recorder.start()
+        setListening(true)
+        setStatusNote('Recording… mic dobara tap karke transcription chalayen')
+      } catch (error) {
+        console.error('Microphone access error:', error)
+        showNote('Microphone permission allow karein, phir dobara try karein.')
+      }
       return
     }
 
@@ -247,31 +355,20 @@ export default function FullScreenChat({
       rec.interimResults = true
       rec.lang = navigator.language || 'en-IN'
       baseInputRef.current = inputValue
-
       rec.onresult = (event: any) => {
         let text = ''
-        for (let i = 0; i < event.results.length; i++) {
-          text += event.results[i][0].transcript
-        }
+        for (let i = 0; i < event.results.length; i++) text += event.results[i][0].transcript
         const prefix = baseInputRef.current.trim() ? `${baseInputRef.current.trim()} ` : ''
-        const next = prefix + text.trim()
-        setInputValue(next)
+        setInputValue(prefix + text.trim())
         requestAnimationFrame(resizeInput)
       }
-
       rec.onerror = (event: any) => {
-        if (event.error === 'not-allowed') {
-          showNote('Microphone permission denied. Allow mic in the browser.')
-        } else if (event.error === 'no-speech') {
-          showNote('No speech heard. Try again.')
-        } else if (event.error !== 'aborted') {
-          showNote('Voice input failed. Try again.')
-        }
+        if (event.error === 'not-allowed') showNote('Microphone permission denied. Allow mic in the browser.')
+        else if (event.error === 'no-speech') showNote('No speech heard. Try again.')
+        else if (event.error !== 'aborted') showNote('Voice input failed. Try again.')
         setListening(false)
       }
-
       rec.onend = () => setListening(false)
-
       recognitionRef.current = rec
       rec.start()
       setListening(true)
@@ -377,6 +474,89 @@ export default function FullScreenChat({
     }
   }
 
+  const handleSpeak = async (content: string, id: string) => {
+    if (speakingId === id) {
+      speakGenerationRef.current += 1
+      audioRef.current?.pause()
+      const objectUrl = audioRef.current?.dataset.objectUrl
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+      audioRef.current = null
+      window.speechSynthesis?.cancel()
+      setSpeakingId(null)
+      return
+    }
+
+    const generation = ++speakGenerationRef.current
+    audioRef.current?.pause()
+    const previousUrl = audioRef.current?.dataset.objectUrl
+    if (previousUrl) URL.revokeObjectURL(previousUrl)
+    audioRef.current = null
+    window.speechSynthesis?.cancel()
+    setSpeakingId(id)
+    // Clean common markdown syntax; leave the actual answer words intact.
+    const spokenText = content
+      .replace(/```[\s\S]*?```/g, ' Code block omitted. ')
+      .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/[#*_>`~]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+
+    if (voiceProvider !== 'elevenlabs') {
+      if (!('speechSynthesis' in window)) {
+        showNote('Text-to-speech is not supported in this browser.')
+        setSpeakingId(null)
+        return
+      }
+      const utterance = new SpeechSynthesisUtterance(spokenText)
+      utterance.voice = speechSynthesis.getVoices().find((voice) => voice.name.toLowerCase().includes(selectedVoice)) || null
+      utterance.onend = () => { if (speakGenerationRef.current === generation) setSpeakingId(null) }
+      utterance.onerror = () => {
+        if (speakGenerationRef.current === generation) {
+          setSpeakingId(null)
+          showNote('Browser speech playback failed.')
+        }
+      }
+      speechSynthesis.speak(utterance)
+      return
+    }
+
+    try {
+      const response = await postVoiceRequest(JSON.stringify({ action: 'tts', text: spokenText, voice: selectedVoice }), 'application/json')
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        throw new Error(data.error || 'ElevenLabs speech generation failed')
+      }
+      const url = URL.createObjectURL(await response.blob())
+      if (speakGenerationRef.current !== generation) {
+        URL.revokeObjectURL(url)
+        return
+      }
+      const audio = new Audio(url)
+      audio.dataset.objectUrl = url
+      audioRef.current = audio
+      audio.onended = () => {
+        URL.revokeObjectURL(url)
+        if (audioRef.current === audio) audioRef.current = null
+        if (speakGenerationRef.current === generation) setSpeakingId(null)
+      }
+      audio.onerror = () => {
+        URL.revokeObjectURL(url)
+        if (audioRef.current === audio) audioRef.current = null
+        if (speakGenerationRef.current === generation) {
+          setSpeakingId(null)
+          showNote('Audio playback failed.')
+        }
+      }
+      await audio.play()
+    } catch (error) {
+      if (speakGenerationRef.current === generation) {
+        setSpeakingId(null)
+        showNote(error instanceof Error ? error.message : 'ElevenLabs speech failed')
+      }
+    }
+  }
+
   const handleCopy = async (content: string, id: string) => {
     try {
       await navigator.clipboard.writeText(content)
@@ -435,6 +615,8 @@ export default function FullScreenChat({
                   message={message}
                   copied={copiedId === message.id}
                   onCopy={() => handleCopy(message.content, message.id)}
+                  onSpeak={() => handleSpeak(message.content, message.id)}
+                  speaking={speakingId === message.id}
                   onRecommend={handleSend}
                   recommendDisabled={!canChat || limitLocked || isTyping}
                 />
@@ -600,6 +782,21 @@ export default function FullScreenChat({
               </div>
             )}
           </div>
+          {voiceOptions.length > 1 && (
+            <div className="mt-2 flex justify-end">
+              <label className="flex items-center gap-2 text-[11px] text-slate-400">
+                {voiceProvider === 'elevenlabs' ? 'ElevenLabs voice' : 'Browser voice'}
+                <select
+                  value={selectedVoice}
+                  onChange={(event) => setSelectedVoice(event.target.value)}
+                  className="max-w-[170px] rounded-lg border border-white/10 bg-slate-950/80 px-2 py-1.5 text-xs text-white outline-none focus:border-amber-300/50"
+                  aria-label="Choose speech voice"
+                >
+                  {voiceOptions.map((voice) => <option key={voice.id} value={voice.id}>{voice.name}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
           <p className="chat-disclaimer">
             <Link href="/accuracy">{t.disclaimer}</Link>
           </p>
@@ -612,10 +809,14 @@ export default function FullScreenChat({
 function MessageActions({
   copied,
   onCopy,
+  onSpeak,
+  speaking = false,
   align = 'start',
 }: {
   copied: boolean
   onCopy: () => void
+  onSpeak?: () => void
+  speaking?: boolean
   align?: 'start' | 'end'
 }) {
   return (
@@ -631,6 +832,15 @@ function MessageActions({
       </button>
       {align === 'start' && (
         <>
+          <button
+            type="button"
+            onClick={onSpeak}
+            className={`composer-tool rounded-full p-2.5 ${speaking ? 'text-amber-200' : 'text-slate-400 hover:text-white'}`}
+            aria-label={speaking ? 'Stop reading answer' : 'Read answer aloud'}
+            title={speaking ? 'Stop reading' : 'Read aloud'}
+          >
+            {speaking ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          </button>
           <button type="button" className="composer-tool rounded-full p-2.5 text-slate-400 hover:text-white" aria-label="Like">
             <ThumbsUp className="h-4 w-4" />
           </button>
@@ -716,12 +926,16 @@ function MessageBubble({
   message,
   copied,
   onCopy,
+  onSpeak,
+  speaking = false,
   onRecommend,
   recommendDisabled = false,
 }: {
   message: ChatMessage
   copied: boolean
   onCopy: () => void
+  onSpeak?: () => void
+  speaking?: boolean
   onRecommend?: (text: string) => void
   recommendDisabled?: boolean
 }) {
@@ -753,7 +967,7 @@ function MessageBubble({
                 ))}
               </div>
             )}
-            <MessageActions copied={copied} onCopy={onCopy} />
+            <MessageActions copied={copied} onCopy={onCopy} onSpeak={onSpeak} speaking={speaking} />
           </div>
         </div>
       </article>
