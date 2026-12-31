@@ -36,9 +36,12 @@ export async function getCsrfToken(force = false): Promise<string> {
   }
   if (!inflight) {
     inflight = fetch('/api/auth/csrf', { credentials: 'include', cache: 'no-store' })
-      .then((res) => res.json())
-      .then((data) => {
-        tokenCache = String(data.token || '')
+      .then(async (res) => {
+        const data = await res.json().catch(() => null)
+        if (!res.ok || !data?.token) {
+          throw new Error(String(data?.error || `Authentication setup failed (${res.status})`))
+        }
+        tokenCache = String(data.token)
         return tokenCache
       })
       .finally(() => {
