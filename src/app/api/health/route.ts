@@ -14,15 +14,20 @@ function dbConfigured() {
 export async function GET() {
   let database = 'not_configured'
   if (dbConfigured()) {
+    let timeout: ReturnType<typeof setTimeout> | undefined
     try {
       const { db } = await import('@/lib/db')
       await Promise.race([
         db.$queryRaw`SELECT 1`,
-        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 800)),
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('timeout')), 5000)
+        }),
       ])
       database = 'connected'
     } catch {
       database = 'disconnected'
+    } finally {
+      if (timeout) clearTimeout(timeout)
     }
   }
 
