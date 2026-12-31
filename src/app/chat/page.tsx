@@ -4,8 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Crown, LogIn, Menu, Sparkles, X } from 'lucide-react'
-import { clearSessionUser, saveSessionUser } from '@/lib/session'
-import { api, fetchMe, logout as serverLogout } from '@/lib/apiClient'
+import { clearSessionUser, getSessionUser, saveSessionUser } from '@/lib/session'
 import { browserTimeZone, dateKeyInZone } from '@/lib/localDay'
 import { useUiLang } from '@/lib/uiLang'
 import Sidebar from '@/components/chat/Sidebar'
@@ -156,30 +155,12 @@ export default function ChatPage() {
   const canChat = isLoggedIn || chatCount < MAX_FREE_CHATS
 
   useEffect(() => {
-    // Auth truth sirf server se — localStorage cache ko "login" maan lena
-    // pehle security hole tha.
-    let cancelled = false
-    fetchMe()
-      .then(({ user: me }) => {
-        if (cancelled) return
-        if (me) {
-          const display = { name: me.name || me.email.split('@')[0], email: me.email, role: me.role }
-          saveSessionUser(display)
-          setIsLoggedIn(true)
-          setUser(display as User)
-        } else {
-          clearSessionUser()
-          setIsLoggedIn(false)
-          setUser(null)
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setChatCount(readGuestCount())
-      })
-    return () => {
-      cancelled = true
+    const session = getSessionUser()
+    if (session) {
+      setIsLoggedIn(true)
+      setUser(session)
     }
+    setChatCount(readGuestCount())
   }, [])
 
   useEffect(() => {
@@ -215,10 +196,10 @@ export default function ChatPage() {
   }, [sessions, isLoggedIn, historyReady])
 
   useEffect(() => {
-    if (!isLoggedIn || !historyReady) return
+    if (!isLoggedIn || !user?.email || !historyReady) return
     let cancelled = false
     syncSkip.current = true
-    fetch('/api/history', { credentials: 'include' })
+    fetch(`/api/history?email=${encodeURIComponent(user.email)}`)
       .then((res) => res.json())
       .then((data) => {
         if (cancelled || !Array.isArray(data?.sessions) || !data.sessions.length) return
@@ -239,7 +220,11 @@ export default function ChatPage() {
     if (!isLoggedIn || !historyReady || syncSkip.current) return
     if (!user?.email || sessions.length === 0) return
     const timer = window.setTimeout(() => {
-      api.put('/api/history', { sessions }).catch(() => {
+      fetch('/api/history', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: user.email, sessions }),
+      }).catch(() => {
         /* keep local */
       })
     }, 900)
@@ -256,8 +241,7 @@ export default function ChatPage() {
     localStorage.removeItem('nexus_guest_quota')
   }
 
-  const handleLogout = async () => {
-    await serverLogout().catch(() => {})
+  const handleLogout = () => {
     setIsLoggedIn(false)
     setUser(null)
     setSessions([])

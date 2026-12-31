@@ -3,12 +3,7 @@ import { validateMessage, sanitizeString, checkForDangerousContent } from '@/lib
 import { extractFileContent } from '@/lib/extractFile'
 import { creatorAnswer, isCreatorQuestion } from '@/lib/creator'
 import { isOpenRouterFreeModel, isWorkingModel, workingModelIds } from '@/lib/models'
-import { consumeGuestChat, consumeLoggedInChat } from '@/lib/userQuota'
-import { getSessionUser } from '@/lib/authSession'
-import { verifyCsrf } from '@/lib/csrf'
-import { rateLimit, RATE_RULES, tooManyResponse } from '@/lib/rateLimit'
-import { clientIp } from '@/lib/requestIdentity'
-import { dbConfigured } from '@/lib/env'
+import { consumeLoggedInChat, normalizeEmail } from '@/lib/userQuota'
 import {
   asLocale,
   asTimeZone,
@@ -146,13 +141,6 @@ function dailyLimitMessage() {
     "Today's NEXUS AI limit is full.",
     'It resets at midnight in your timezone.',
     'Please come back tomorrow to chat.',
-  ].join('\n\n')
-}
-
-function guestLimitMessage() {
-  return [
-    'Your free guest chats for today are done.',
-    'Create a free account to keep chatting — it resets every day.',
   ].join('\n\n')
 }
 
@@ -402,22 +390,9 @@ const responseCache = new Map<string, string>()
 const MAX_MESSAGE_LENGTH = 10000
 
 export async function POST(request: NextRequest) {
+  // Enhanced error handling for Vercel deployment
   console.log('🤖 Chat API called')
-
-  // 1) CSRF (cross-site POST block)
-  const csrf = verifyCsrf(request)
-  if (!csrf.ok) return csrf.response
-
-  // 2) Per-IP rate limit (Redis par, warna memory)
-  const ip = clientIp(request)
-  const limited = await rateLimit(`chat:${ip}`, RATE_RULES.chat)
-  if (!limited.allowed) {
-    return tooManyResponse(limited, 'The AI is busy right now. Please send again in a few seconds.')
-  }
-
-  // 3) Identity — session cookie pehle, legacy header sirf demo mode me
-  const sessionUser = await getSessionUser(request.headers.get('cookie'))
-
+  
   let message = ''
   let imageData: string | null = null
   let imageMimeType: string | null = null
@@ -470,11 +445,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ response: clockAnswer(message, userTz, userLocale) })
     }
 
-    // Quota: logged-in = user id (session), guest = IP (server-side, 6/day).
-    // Body me bheja gaya `userEmail` / header **ignore** hota hai — spoof-proof.
-    if (sessionUser) {
+    const userEmail = normalizeEmail(body.userEmail) || normalizeEmail(request.headers.get('x-user-email'))
+    if (userEmail) {
       try {
-        const quota = await consumeLoggedInChat(sessionUser.id, userTz)
+        const quota = await consumeLoggedInChat(userEmail, request.headers.get('cookie'), userTz)
+        quotaCookieValue = quota.cookie
         if (!quota.allowed) {
           return withQuota(NextResponse.json({
             response: dailyLimitMessage(),
@@ -483,15 +458,6 @@ export async function POST(request: NextRequest) {
         }
       } catch {
         /* quota must never take down chat */
-      }
-    } else if (dbConfigured()) {
-      const guest = await consumeGuestChat(ip, request.headers.get('cookie'))
-      quotaCookieValue = guest.cookie
-      if (!guest.allowed) {
-        return withQuota(NextResponse.json({
-          response: guestLimitMessage(),
-          guestLimit: true,
-        }))
       }
     }
     

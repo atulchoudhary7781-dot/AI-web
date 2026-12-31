@@ -51,7 +51,6 @@ model User {
   
   // Relations
   chats             Chat[]
-  sessions          Session[]
   subscriptions     Subscription[]
   emailVerifications EmailVerification[]
   passwordResets    PasswordReset[]
@@ -161,20 +160,4 @@ model Chat {
   
   @@index([userId])
   @@index([createdAt])
-}
-
-/// Server-side login sessions. `id` = SHA-256(token), plaintext token kabhi
-/// DB me store nahi hota. Logout / password change par rows delete hote hain.
-model Session {
-  id        String   @id            // sha256(session token)
-  userId    String
-  expiresAt DateTime
-  userAgent String?
-  ip        String?
-  createdAt DateTime @default(now())
-
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@index([expiresAt])
 }

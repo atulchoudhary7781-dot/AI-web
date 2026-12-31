@@ -1,14 +1,10 @@
 /**
- * NEXUS AI — Security utilities
- * ============================
- * IMPORTANT design change (v2):
- *  - Prompt me SQL/XSS keywords hone se block NAHI karte. "SELECT * FROM users"
- *    ya "print()" ek valid coding question hai. SQL injection ka ilaaj
- *    parameterised queries / Prisma hai — input par regex nahi.
- *  - Jo cheez actually dangerous hai (HTML/script injection, path traversal,
- *    control characters) uska server-side sanitization hota hai.
- *  - Auth ki asli security `lib/authSession.ts` + bcrypt me hai.
+ * NEXUS AI Security Utilities
+ * ===========================
+ * Comprehensive input validation, sanitization, and security helpers
  */
+
+// ==================== TYPES ====================
 
 interface ValidationResult {
   valid: boolean
@@ -19,259 +15,585 @@ interface ValidationResult {
 
 interface SanitizeOptions {
   maxLength?: number
-  /** @deprecated Kept for existing callers; special characters are preserved by default. */
+  allowHTML?: boolean
   allowSpecialChars?: boolean
-  allowNewlines?: boolean
   trim?: boolean
   lowercase?: boolean
   uppercase?: boolean
 }
 
+// ==================== CONSTANTS ====================
+
+// Maximum lengths for different input types
 const MAX_LENGTHS = {
   name: 100,
-  email: 254,
+  email: 254, // RFC 5321 max length
   password: 128,
   message: 10000,
   searchQuery: 500,
   filename: 255,
   token: 512,
+  id: 36, // UUID length
   url: 2048,
   phone: 20,
   bio: 500,
   title: 200,
   description: 2000,
-} as const
-
-const PATTERNS = {
-  email: /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/,
-  // Password: printable ASCII, min 8 (strength alag se check hoti hai)
-  password: /^[\x20-\x7E]{8,}$/,
-  filename: /^[a-zA-Z0-9_\-. ]+$/,
-  phone: /^\+?[1-9]\d{6,14}$/,
 }
 
-/** Control chars (NUL, \x07 etc.) — ye header/log injection karte hain. */
-const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g
+// Allowed characters patterns
+const PATTERNS = {
+  // Basic text (letters, numbers, spaces, basic punctuation)
+  text: /^[a-zA-Z0-9\s\-_.!?,'"@#$%&*()+=\[\]{}|\\:;<>,\/~`]+$/,
+  
+  // Name (letters, spaces, hyphens, apostrophes)
+  name: /^[a-zA-Z\s\-'.]+$/,
+  
+  // Email (RFC 5322 compliant basic pattern)
+  email: /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/,
+  
+  // Password (at least 4 chars, any printable ASCII)
+  password: /^[\x20-\x7E]{4,}$/,
+  
+  // Alphanumeric only
+  alphanumeric: /^[a-zA-Z0-9]+$/,
+  
+  // UUID v4
+  uuid: /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/,
+  
+  // URL (basic pattern)
+  url: /^https?:\/\/[^\s/$.?#].[^\s]*$/,
+  
+  // Phone number (international format)
+  phone: /^\+?[1-9]\d{6,14}$/,
+  
+  // Filename (with extension)
+  filename: /^[a-zA-Z0-9_\-.\s]+$/,
+}
 
-// ==================== VALIDATION ====================
+// Dangerous patterns to detect
+const DANGEROUS_PATTERNS = [
+  // SQL Injection
+  /(\b(SELECT|INSERT|UPDATE|DELETE|DROP|UNION|ALTER|CREATE|TRUNCATE|EXEC|EXECUTE)\b)/gi,
+  /(\b(OR|AND)\b\s+\d+\s*=\s*\d+)/gi,
+  /(--|#|\/\*)/g,
+  /(\bWHERE\b.*\bOR\b.*\bTRUE\b)/gi,
+  
+  // XSS
+  /(<script[\s\S]*?>[\s\S]*?<\/script>)/gi,
+  /(javascript\s*:)/gi,
+  /(on\w+\s*=)/gi,
+  /(expression\s*\()/gi,
+  /(vbscript\s*:)/gi,
+  /(<iframe[\s\S]*?>)/gi,
+  /(<object[\s\S]*?>)/gi,
+  /(<embed[\s\S]*?>)/gi,
+  
+  // Path traversal
+  /(\.\.\/|\.\.\\|%2e%2e%2f|%2e%2e\/)/gi,
+  
+  // Command injection
+  /[;&|`$(){}]/g,
+]
 
-export function validateEmail(email: unknown): ValidationResult {
-  if (typeof email !== 'string') return { valid: false, value: null, errors: ['Email is required'] }
-  const value = email.trim().toLowerCase()
-  if (!value) return { valid: false, value: null, errors: ['Email is required'] }
-  if (value.length > MAX_LENGTHS.email) {
-    return { valid: false, value: null, errors: ['Email is too long'] }
+// ==================== VALIDATION FUNCTIONS ====================
+
+/**
+ * Validate email address
+ */
+export function validateEmail(email: string): ValidationResult {
+  const sanitized = sanitizeString(email, { 
+    maxLength: MAX_LENGTHS.email, 
+    trim: true, 
+    lowercase: true 
+  })
+  
+  if (!sanitized) {
+    return { valid: false, value: null, errors: ['Email is required'] }
   }
-  if (!PATTERNS.email.test(value)) {
-    return { valid: false, value, errors: ['Invalid email format'] }
+  
+  if (!PATTERNS.email.test(sanitized)) {
+    return { valid: false, value: sanitized, errors: ['Invalid email format'] }
   }
-  return { valid: true, value }
+  
+  return { valid: true, value: sanitized }
 }
 
 /**
- * Password validation — length + common-password block.
- * Hash bcrypt se hota hai (see lib/accounts.ts), yahan sirf policy.
+ * Validate password strength
  */
-export function validatePassword(password: unknown): ValidationResult {
-  if (typeof password !== 'string' || password.length < 8) {
-    return { valid: false, value: null, errors: ['Password must be at least 8 characters'] }
+export function validatePassword(password: string): ValidationResult {
+  if (!password || password.length < 4) {
+    return { valid: false, value: null, errors: ['Password must be at least 4 characters'] }
   }
+  
   if (password.length > MAX_LENGTHS.password) {
-    return { valid: false, value: null, errors: ['Password is too long (max 128)'] }
+    return { valid: false, value: null, errors: [`Password must be less than ${MAX_LENGTHS.password} characters`] }
   }
+  
   if (!PATTERNS.password.test(password)) {
-    return { valid: false, value: null, errors: ['Password contains unsupported characters'] }
+    return { valid: false, value: null, errors: ['Password contains invalid characters'] }
   }
-  const weak = [
-    'password', 'password1', '12345678', '123456789', 'qwertyui', 'qwerty123',
-    'admin123', 'letmein1', 'welcome1', 'iloveyou', 'nexus123',
-  ]
-  if (weak.includes(password.toLowerCase())) {
-    return { valid: false, value: null, errors: ['That password is too common. Pick a stronger one.'] }
+  
+  // Check for common weak passwords
+  const weakPasswords = ['password', '123456', 'qwerty', 'admin', 'letmein', 'welcome']
+  if (weakPasswords.includes(password.toLowerCase())) {
+    return { valid: false, value: null, errors: ['Please choose a stronger password'] }
   }
+  
   return { valid: true, value: password }
 }
 
-export function validateName(name: unknown): ValidationResult {
-  if (typeof name !== 'string') return { valid: false, value: null, errors: ['Name is required'] }
-  const value = name.replace(CONTROL_CHARS, '').replace(/[<>]/g, '').trim().slice(0, MAX_LENGTHS.name)
-  if (value.length < 2) {
-    return { valid: false, value: null, errors: ['Name must be at least 2 characters'] }
+/**
+ * Validate name field
+ */
+export function validateName(name: string): ValidationResult {
+  const sanitized = sanitizeString(name, { 
+    maxLength: MAX_LENGTHS.name, 
+    trim: true 
+  })
+  
+  if (!sanitized) {
+    return { valid: false, value: null, errors: ['Name is required'] }
   }
-  return { valid: true, value }
+  
+  if (!PATTERNS.name.test(sanitized)) {
+    return { valid: false, value: sanitized, errors: ['Name contains invalid characters'] }
+  }
+  
+  if (sanitized.length < 2) {
+    return { valid: false, value: sanitized, errors: ['Name must be at least 2 characters'] }
+  }
+  
+  return { valid: true, value: sanitized }
 }
 
 /**
- * Chat message validation. Ye sirf size/control-char enforce karta hai.
- * Coding questions ("SELECT ...", "print()", "{...}") allowed hain.
+ * Validate message/chat content
  */
-export function validateMessage(message: unknown): ValidationResult {
-  if (typeof message !== 'string') {
+export function validateMessage(message: string): ValidationResult {
+  const sanitized = sanitizeString(message, { 
+    maxLength: MAX_LENGTHS.message, 
+    trim: true 
+  })
+  
+  if (!sanitized) {
     return { valid: false, value: null, errors: ['Message is required'] }
   }
-  const value = message
-    .replace(/\r\n/g, '\n')
-    .replace(CONTROL_CHARS, '')
-    .trim()
-    .slice(0, MAX_LENGTHS.message)
-
-  if (!value) return { valid: false, value: null, errors: ['Message is required'] }
-  return { valid: true, value, sanitized: true }
-}
-
-export function validateSearchQuery(query: unknown): ValidationResult {
-  if (typeof query !== 'string') {
-    return { valid: false, value: null, errors: ['Search query is required'] }
-  }
-  const value = query.replace(CONTROL_CHARS, '').trim().slice(0, MAX_LENGTHS.searchQuery)
-  if (!value) return { valid: false, value: null, errors: ['Search query is required'] }
-  return { valid: true, value }
-}
-
-export function validateToken(token: unknown): ValidationResult {
-  if (typeof token !== 'string' || !/^[A-Za-z0-9._-]{16,512}$/.test(token)) {
-    return { valid: false, value: null, errors: ['Invalid token'] }
-  }
-  return { valid: true, value: token }
-}
-
-export function validateURL(url: unknown): ValidationResult {
-  if (typeof url !== 'string') return { valid: false, value: null, errors: ['URL is required'] }
-  try {
-    const parsed = new URL(url.trim())
-    if (!['http:', 'https:'].includes(parsed.protocol)) {
-      return { valid: false, value: null, errors: ['Only HTTP/HTTPS URLs are allowed'] }
+  
+  // Check for dangerous content
+  const dangerCheck = checkForDangerousContent(message)
+  if (dangerCheck) {
+    return { 
+      valid: false, 
+      value: sanitized, 
+      errors: ['Message contains potentially harmful content'],
+      sanitized: true 
     }
-    return { valid: true, value: parsed.toString().slice(0, MAX_LENGTHS.url) }
-  } catch {
-    return { valid: false, value: null, errors: ['Invalid URL'] }
   }
+  
+  return { valid: true, value: sanitized, sanitized: true }
 }
-
-/** Upload filename — path traversal aur dangerous extensions block. */
-export function validateFilename(filename: unknown): ValidationResult {
-  if (typeof filename !== 'string') {
-    return { valid: false, value: null, errors: ['Filename is required'] }
-  }
-  const base = filename.split(/[\\/]/).pop() || ''
-  const value = base.replace(CONTROL_CHARS, '').trim().slice(0, MAX_LENGTHS.filename)
-  if (!value || value.includes('..') || !PATTERNS.filename.test(value)) {
-    return { valid: false, value: null, errors: ['Invalid filename'] }
-  }
-  const ext = value.toLowerCase().slice(value.lastIndexOf('.'))
-  const blocked = ['.exe', '.bat', '.cmd', '.sh', '.php', '.asp', '.jsp', '.dll', '.msi', '.com', '.scr']
-  if (blocked.includes(ext)) {
-    return { valid: false, value: null, errors: ['File type not allowed'] }
-  }
-  return { valid: true, value }
-}
-
-// ==================== SANITIZATION ====================
 
 /**
- * Strip control chars, optionally collapse to single line, enforce length.
- * Note: HTML escaping yahan **nahi** hoti — React output escape karta hai.
- * Escaping sirf tab karo jab value HTML me inject ho rahi ho.
+ * Validate UUID/token
  */
-export function sanitizeString(input: unknown, options: SanitizeOptions = {}): string | null {
-  if (input === undefined || input === null) return null
-  let result = String(input).replace(CONTROL_CHARS, '')
-  if (options.maxLength && result.length > options.maxLength) {
-    result = result.slice(0, options.maxLength)
+export function validateToken(token: string): ValidationResult {
+  const sanitized = sanitizeString(token, { 
+    maxLength: MAX_LENGTHS.token, 
+    trim: true 
+  })
+  
+  if (!sanitized) {
+    return { valid: false, value: null, errors: ['Token is required'] }
   }
-  if (options.trim !== false) result = result.trim()
-  if (!options.allowNewlines) result = result.replace(/[\r\n]+/g, ' ')
-  if (options.lowercase) result = result.toLowerCase()
-  if (options.uppercase) result = result.toUpperCase()
-  return result.length ? result : null
+  
+  if (!PATTERNS.uuid.test(sanitized)) {
+    return { valid: false, value: sanitized, errors: ['Invalid token format'] }
+  }
+  
+  return { valid: true, value: sanitized }
 }
 
+/**
+ * Validate URL
+ */
+export function validateURL(url: string): ValidationResult {
+  const sanitized = sanitizeString(url, { 
+    maxLength: MAX_LENGTHS.url, 
+    trim: true 
+  })
+  
+  if (!sanitized) {
+    return { valid: false, value: null, errors: ['URL is required'] }
+  }
+  
+  if (!PATTERNS.url.test(sanitized)) {
+    return { valid: false, value: sanitized, errors: ['Invalid URL format'] }
+  }
+  
+  // Check for allowed protocols
+  try {
+    const parsedUrl = new URL(sanitized)
+    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+      return { valid: false, value: sanitized, errors: ['Only HTTP/HTTPS URLs are allowed'] }
+    }
+  } catch {
+    return { valid: false, value: sanitized, errors: ['Invalid URL'] }
+  }
+  
+  return { valid: true, value: sanitized }
+}
+
+/**
+ * Validate filename
+ */
+export function validateFilename(filename: string): ValidationResult {
+  const sanitized = sanitizeString(filename, { 
+    maxLength: MAX_LENGTHS.filename, 
+    trim: true 
+  })
+  
+  if (!sanitized) {
+    return { valid: false, value: null, errors: ['Filename is required'] }
+  }
+  
+  if (!PATTERNS.filename.test(sanitized)) {
+    return { valid: false, value: sanitized, errors: ['Filename contains invalid characters'] }
+  }
+  
+  // Check for path traversal
+  if (sanitized.includes('..') || sanitized.includes('/') || sanitized.includes('\\')) {
+    return { valid: false, value: sanitized, errors: ['Invalid filename'] }
+  }
+  
+  // Block dangerous extensions
+  const blockedExtensions = ['.exe', '.bat', '.cmd', '.sh', '.php', '.asp', '.jsp']
+  const ext = sanitized.toLowerCase().substring(sanitized.lastIndexOf('.'))
+  if (blockedExtensions.includes(ext)) {
+    return { valid: false, value: sanitized, errors: ['File type not allowed'] }
+  }
+  
+  return { valid: true, value: sanitized }
+}
+
+/**
+ * Validate search query
+ */
+export function validateSearchQuery(query: string): ValidationResult {
+  const sanitized = sanitizeString(query, { 
+    maxLength: MAX_LENGTHS.searchQuery, 
+    trim: true 
+  })
+  
+  if (!sanitized) {
+    return { valid: false, value: null, errors: ['Search query is required'] }
+  }
+  
+  // Search queries can have more flexibility but still no dangerous content
+  const dangerCheck = checkForDangerousContent(query)
+  if (dangerCheck) {
+    return { 
+      valid: false, 
+      value: sanitized, 
+      errors: ['Query contains invalid characters'],
+      sanitized: true 
+    }
+  }
+  
+  return { valid: true, value: sanitized, sanitized: true }
+}
+
+// ==================== SANITIZATION FUNCTIONS ====================
+
+/**
+ * Sanitize string input
+ */
+export function sanitizeString(input: string | undefined | null, options: SanitizeOptions = {}): string | null {
+  if (input === undefined || input === null) return null
+  
+  let result = String(input)
+  
+  // Trim whitespace
+  if (options.trim !== false) {
+    result = result.trim()
+  }
+  
+  // Apply max length
+  if (options.maxLength && result.length > options.maxLength) {
+    result = result.substring(0, options.maxLength)
+  }
+  
+  // Remove HTML tags unless explicitly allowed
+  if (!options.allowHTML) {
+    result = removeHTML(result)
+  }
+  
+  // Remove or escape special characters
+  if (!options.allowSpecialChars) {
+    result = escapeSpecialChars(result)
+  }
+  
+  // Case conversion
+  if (options.lowercase) {
+    result = result.toLowerCase()
+  }
+  if (options.uppercase) {
+    result = result.toUpperCase()
+  }
+  
+  // Nullify empty strings
+  if (result.length === 0) return null
+  
+  return result
+}
+
+/**
+ * Remove HTML tags from string
+ */
 export function removeHTML(input: string): string {
   return input
     .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
     .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
     .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;/g, "'")
 }
 
+/**
+ * Escape special characters for safe output
+ */
 export function escapeSpecialChars(input: string): string {
-  const map: Record<string, string> = {
+  const escapeMap: Record<string, string> = {
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',
     '"': '&quot;',
-    "'": '&#39;',
+    "'": '&#039;',
+    '/': '\\/',
   }
-  return input.replace(/[&<>"']/g, (c) => map[c])
-}
-
-export function sanitizeObject<T extends Record<string, any>>(
-  obj: T,
-  options: SanitizeOptions = {},
-): Partial<T> {
-  const out: Record<string, any> = {}
-  for (const [key, value] of Object.entries(obj)) {
-    if (typeof value === 'string') out[key] = sanitizeString(value, options)
-    else if (value && typeof value === 'object' && !Array.isArray(value)) {
-      out[key] = sanitizeObject(value as Record<string, any>, options)
-    } else if (Array.isArray(value)) {
-      out[key] = value.slice(0, 200).map((item) => (typeof item === 'string' ? sanitizeString(item, options) : item))
-    } else out[key] = value
-  }
-  return out as Partial<T>
+  
+  return input.replace(/[&<>"'/]/g, char => escapeMap[char])
 }
 
 /**
- * Sirf un cheezon ko flag karo jo genuinely khatarnak hain *jab render ho*:
- * raw script/iframe injection. Ye chat prompt par use NA karo.
+ * Sanitize object recursively
+ */
+export function sanitizeObject<T extends Record<string, any>>(
+  obj: T, 
+  options: SanitizeOptions = {}
+): Partial<T> {
+  const sanitized: Record<string, any> = {}
+  
+  for (const [key, value] of Object.entries(obj)) {
+    if (typeof value === 'string') {
+      sanitized[key] = sanitizeString(value, options)
+    } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      sanitized[key] = sanitizeObject(value as Record<string, any>, options)
+    } else if (Array.isArray(value)) {
+      sanitized[key] = value.map(item => 
+        typeof item === 'string' ? sanitizeString(item, options) : item
+      )
+    } else {
+      sanitized[key] = value
+    }
+  }
+  
+  return sanitized as Partial<T>
+}
+
+// ==================== SECURITY CHECK FUNCTIONS ====================
+
+/**
+ * Check for dangerous content (SQL injection, XSS, etc.)
  */
 export function checkForDangerousContent(input: string): boolean {
-  if (typeof input !== 'string') return false
-  return /<\s*(script|iframe|object|embed|svg)[\s>]/i.test(input) || /^\s*javascript\s*:/i.test(input)
-}
-
-// ==================== HELPERS ====================
-
-export function isBotRequest(userAgent: string | null): boolean {
-  if (!userAgent) return true
-  const bots = [/bot/i, /crawler/i, /spider/i, /scraper/i, /curl/i, /wget/i, /python-requests/i, /go-http/i]
-  const good = [/googlebot/i, /bingbot/i, /slurp/i, /duckduckbot/i]
-  return bots.some((p) => p.test(userAgent)) && !good.some((p) => p.test(userAgent))
-}
-
-export function generateSecureToken(length = 32): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(length))
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-    .slice(0, length)
+  for (const pattern of DANGEROUS_PATTERNS) {
+    if (pattern.test(input)) {
+      return true
+    }
+  }
+  return false
 }
 
 /**
- * @deprecated SHA-256 + salt password hashing ke liye **unsafe** hai.
- * Use `hashPassword` / `verifyPassword` from `lib/accounts.ts` (bcrypt).
+ * Check if request appears to be from a bot
+ */
+export function isBotRequest(userAgent: string | null): boolean {
+  if (!userAgent) return true
+  
+  const botPatterns = [
+    /bot/i,
+    /crawler/i,
+    /spider/i,
+    /scraper/i,
+    /curl/i,
+    /wget/i,
+    /python-requests/i,
+    /go-http/i,
+    /java\//i,
+    /apache-httpclient/i,
+    /scan/i,
+    /harvest/i,
+  ]
+  
+  // Exclude legitimate bots
+  const legitimateBots = [/googlebot/i, /bingbot/i, /slurp/i, /duckduckbot/i]
+  
+  const isBot = botPatterns.some(pattern => pattern.test(userAgent))
+  const isLegitimateBot = legitimateBots.some(pattern => pattern.test(userAgent))
+  
+  return isBot && !isLegitimateBot
+}
+
+/**
+ * Generate secure random token
+ */
+export function generateSecureToken(length: number = 32): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+  const values = crypto.getRandomValues(new Uint8Array(length))
+  
+  return Array.from(values).map(v => chars[v % chars.length]).join('')
+}
+
+/**
+ * Hash password (placeholder - use bcrypt in production)
  */
 export async function hashPassword(password: string): Promise<string> {
-  const { hashPassword: bcryptHash } = await import('./accounts')
-  return bcryptHash(password)
+  // In production, use bcrypt or argon2
+  // import { hash } from 'bcrypt'
+  // return hash(password, 12)
+  
+  // Simple hash for now (NOT SECURE FOR PRODUCTION!)
+  const encoder = new TextEncoder()
+  const data = encoder.encode(password + process.env.PASSWORD_SALT || 'nexus-salt')
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data)
+  const hashArray = Array.from(new Uint8Array(hashBuffer))
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  const { verifyPassword: bcryptVerify } = await import('./accounts')
-  return bcryptVerify(password, stored)
+/**
+ * Verify password against hash
+ */
+export async function verifyPassword(password: string, hash: string): Promise<boolean> {
+  const hashedInput = await hashPassword(password)
+  return hashedInput === hash
 }
 
+// ==================== RATE LIMITING HELPERS ====================
+
+/**
+ * Create rate limiter configuration
+ */
+export interface RateLimitConfig {
+  windowMs: number // Time window in milliseconds
+  maxRequests: number // Max requests per window
+  keyGenerator?: (request: Request) => string // Custom key generator
+  skipSuccessfulRequests?: boolean
+  skipFailedRequests?: boolean
+}
+
+/**
+ * Create a simple in-memory rate limiter
+ * For production, use Redis-based rate limiting
+ */
+export class RateLimiter {
+  private store = new Map<string, { count: number; resetTime: number }>()
+  private config: RateLimitConfig
+  
+  constructor(config: RateLimitConfig) {
+    this.config = config
+  }
+  
+  check(key: string): { allowed: boolean; remaining: number; resetTime: number; retryAfter?: number } {
+    const now = Date.now()
+    const record = this.store.get(key)
+    
+    if (!record || now > record.resetTime) {
+      // New window
+      this.store.set(key, {
+        count: 1,
+        resetTime: now + this.config.windowMs
+      })
+      
+      this.cleanup()
+      
+      return {
+        allowed: true,
+        remaining: this.config.maxRequests - 1,
+        resetTime: now + this.config.windowMs
+      }
+    }
+    
+    if (record.count >= this.config.maxRequests) {
+      return {
+        allowed: false,
+        remaining: 0,
+        resetTime: record.resetTime,
+        retryAfter: Math.ceil((record.resetTime - now) / 1000)
+      }
+    }
+    
+    record.count++
+    return {
+      allowed: true,
+      remaining: this.config.maxRequests - record.count,
+      resetTime: record.resetTime
+    }
+  }
+  
+  private cleanup(): void {
+    const now = Date.now()
+    for (const [key, record] of this.store.entries()) {
+      if (now > record.resetTime) {
+        this.store.delete(key)
+      }
+    }
+  }
+}
+
+// Pre-configured rate limiters for different use cases
+export const rateLimiters = {
+  auth: new RateLimiter({ windowMs: 60 * 1000, maxRequests: 5 }),       // 5/min for auth
+  chat: new RateLimiter({ windowMs: 60 * 1000, maxRequests: 20 }),      // 20/min for chat
+  tools: new RateLimiter({ windowMs: 60 * 1000, maxRequests: 15 }),     // 15/min for tools
+  upload: new RateLimiter({ windowMs: 60 * 1000, maxRequests: 10 }),     // 10/min for uploads
+  general: new RateLimiter({ windowMs: 60 * 1000, maxRequests: 100 }),   // 100/min default
+}
+
+// ==================== CSRF PROTECTION ====================
+
+/**
+ * Generate CSRF token
+ */
 export function generateCSRFToken(): string {
   return generateSecureToken(32)
 }
 
-export function validateCSRFToken(token: string, expected: string): boolean {
-  if (!token || !expected || token.length !== expected.length) return false
-  const a = new TextEncoder().encode(token)
-  const b = new TextEncoder().encode(expected)
-  let diff = 0
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i]
-  return diff === 0
+/**
+ * Validate CSRF token
+ */
+export function validateCSRFToken(token: string, sessionToken: string): boolean {
+  if (!token || !sessionToken) return false
+  
+  // Use timing-safe comparison
+  if (token.length !== sessionToken.length) return false
+  
+  const tokenBytes = new TextEncoder().encode(token)
+  const sessionBytes = new TextEncoder().encode(sessionToken)
+  
+  let result = 0
+  for (let i = 0; i < tokenBytes.length; i++) {
+    result |= tokenBytes[i] ^ sessionBytes[i]
+  }
+  
+  return result === 0
 }
+
+// ==================== EXPORT DEFAULT ====================
 
 export default {
   validateEmail,
@@ -293,4 +615,5 @@ export default {
   verifyPassword,
   generateCSRFToken,
   validateCSRFToken,
+  rateLimiters,
 }

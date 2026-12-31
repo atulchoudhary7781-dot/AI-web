@@ -1,22 +1,9 @@
-/**
- * NEXUS AI — Daily quota (server-authoritative)
- * ============================================
- * Guests: 6 chats/day per IP (signed cookie + Redis + memory max).
- * Users : 30 chats/day per user id (Redis/DB) — identity session se.
- *
- * Client-controlled email/body se quota **kabhi** decide nahi hota.
- */
-
 import { createHmac, timingSafeEqual } from 'crypto'
 import { dateKeyInZone } from '@/lib/localDay'
-import { requireSecret } from '@/lib/env'
-import { dbConfigured } from '@/lib/env'
-import { rateLimit, hashKey } from '@/lib/rateLimit'
 
+/** Logged-in users get their own daily chats. Guests stay on the 6-chat client cap. */
 export const LOGGED_IN_CHATS_PER_DAY = 30
-export const GUEST_CHATS_PER_DAY = 6
 
-const GUEST_COOKIE = 'nexus_g'
 const mem = new Map<string, { date: string; count: number }>()
 
 export function utcDateKey(date = new Date()) {
@@ -31,11 +18,12 @@ export function normalizeEmail(value: unknown): string | null {
   return email
 }
 
+function secret() {
+  return process.env.QUOTA_SECRET || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || 'nexus-user-quota'
+}
+
 function sign(payload: string) {
-  return createHmac('sha256', requireSecret('SESSION_SECRET'))
-    .update(payload)
-    .digest('hex')
-    .slice(0, 32)
+  return createHmac('sha256', secret()).update(payload).digest('hex').slice(0, 32)
 }
 
 function safeEqual(a: string, b: string) {
@@ -45,88 +33,44 @@ function safeEqual(a: string, b: string) {
   return timingSafeEqual(left, right)
 }
 
-export function readCookie(header: string | null, name: string): string | null {
+function readCookie(header: string | null, name: string) {
   if (!header) return null
-  for (const part of header.split(';')) {
+  const parts = header.split(';')
+  for (const part of parts) {
     const trimmed = part.trim()
     if (!trimmed.startsWith(`${name}=`)) continue
-    try {
-      return decodeURIComponent(trimmed.slice(name.length + 1))
-    } catch {
-      return null
-    }
+    return decodeURIComponent(trimmed.slice(name.length + 1))
   }
   return null
 }
 
-function parseSignedCount(raw: string | null): number {
-  if (!raw) return 0
+function parseQuotaCookie(cookieHeader: string | null, email: string) {
+  const raw = readCookie(cookieHeader, 'nexus_q')
+  if (!raw) return null
   const [date, countRaw, sig] = raw.split('.')
-  if (!date || !countRaw || !sig) return 0
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return 0
+  if (!date || !countRaw || !sig) return null
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
   const count = Number(countRaw)
-  if (!Number.isFinite(count) || count < 0 || count > 100000) return 0
-  if (!safeEqual(sig, sign(`${date}|${count}`))) return 0
-  return date === utcDateKey() ? count : 0
+  if (!Number.isFinite(count) || count < 0 || count > 100000) return null
+  const expected = sign(`${email}|${date}|${count}`)
+  if (!safeEqual(sig, expected)) return null
+  return { date, count }
 }
 
-function signedCountCookie(date: string, count: number): string {
-  const sig = sign(`${date}|${count}`)
-  const secure = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1'
-  const attrs = [
-    `${GUEST_COOKIE}=${encodeURIComponent(`${date}.${count}.${sig}`)}`,
-    'Path=/',
-    'Max-Age=172800',
-    'SameSite=Lax',
-    'HttpOnly',
-  ]
-  if (secure) attrs.push('Secure')
-  return attrs.join('; ')
+export function quotaCookie(email: string, date: string, count: number) {
+  const sig = sign(`${email}|${date}|${count}`)
+  const value = encodeURIComponent(`${date}.${count}.${sig}`)
+  const secure = process.env.VERCEL === '1' || (process.env.NEXUS_APP_URL || '').startsWith('https')
+  return `nexus_q=${value}; Path=/; Max-Age=172800; SameSite=Lax; HttpOnly${secure ? '; Secure' : ''}`
 }
 
-type QuotaOutcome = { allowed: boolean; used: number; max: number; cookie?: string }
-
-/**
- * Guest quota — IP based. `ip` caller (route) deta hai, client se nahi.
- */
-export async function consumeGuestChat(ip: string, cookieHeader: string | null): Promise<QuotaOutcome> {
-  const today = utcDateKey()
-  const fromCookie = parseSignedCount(readCookie(cookieHeader, GUEST_COOKIE))
-
-  // Per-UTC-day key so the counter resets with the cookie.
-  const redisKey = `guest:${hashKey(ip)}:${today}`
-  const rl = await rateLimit(redisKey, {
-    limit: GUEST_CHATS_PER_DAY + 1, // +1 so we can still write the "blocked" cookie
-    windowMs: 24 * 60 * 60 * 1000,
-  })
-  const redisUsed = rl.limit - rl.remaining
-  const used = Math.max(fromCookie, redisUsed)
-
-  if (used > GUEST_CHATS_PER_DAY) {
-    return {
-      allowed: false,
-      used: GUEST_CHATS_PER_DAY,
-      max: GUEST_CHATS_PER_DAY,
-      cookie: signedCountCookie(today, GUEST_CHATS_PER_DAY),
-    }
-  }
-
-  return {
-    allowed: true,
-    used,
-    max: GUEST_CHATS_PER_DAY,
-    cookie: signedCountCookie(today, used),
-  }
-}
-
-async function loadDb() {
-  if (!dbConfigured()) return null
-  try {
-    const mod = await import('./db')
-    return mod.db || null
-  } catch {
-    return null
-  }
+function dbEnabled() {
+  const url = process.env.DATABASE_URL || ''
+  if (!url) return false
+  const lower = url.toLowerCase()
+  if (lower.includes('localhost') || lower.includes('127.0.0.1')) return false
+  if (lower.includes('user:pass@')) return false
+  return true
 }
 
 function timedOut<T>(promise: Promise<T>, ms: number) {
@@ -136,55 +80,97 @@ function timedOut<T>(promise: Promise<T>, ms: number) {
   ])
 }
 
-async function dbCount(userId: string, timeZone: string): Promise<number | null> {
+async function loadDb() {
+  if (!dbEnabled()) return null
   try {
-    const db = await loadDb()
-    if (!db) return null
-    const user = await timedOut(
-      db.user.findUnique({ where: { id: userId }, select: { chatsToday: true, lastChatResetDate: true } }),
-      1200,
-    )
-    if (!user) return null
-    const today = dateKeyInZone(timeZone)
-    const lastKey = user.lastChatResetDate ? dateKeyInZone(timeZone, user.lastChatResetDate) : ''
-    return lastKey === today ? user.chatsToday || 0 : 0
+    const mod = await import('./db')
+    return mod.db || null
   } catch {
     return null
   }
 }
 
-async function dbWrite(userId: string, used: number) {
+async function dbCount(email: string, today: string, timeZone: string): Promise<number | null> {
+  try {
+    const db = await loadDb()
+    if (!db) return null
+    const user = await timedOut(
+      db.user.findUnique({
+        where: { email },
+        select: { chatsToday: true, lastChatResetDate: true },
+      }),
+      700,
+    )
+    if (!user) return null
+    const lastKey = user.lastChatResetDate ? dateKeyInZone(timeZone, user.lastChatResetDate) : ''
+    return lastKey === today ? (user.chatsToday || 0) : 0
+  } catch {
+    return null
+  }
+}
+
+async function dbWrite(email: string, used: number) {
   const db = await loadDb()
   if (!db) return
   void timedOut(
-    db.user.update({
-      where: { id: userId },
-      data: { chatsToday: used, lastChatResetDate: new Date() },
+    db.user.upsert({
+      where: { email },
+      create: {
+        email,
+        name: email.split('@')[0],
+        chatsToday: used,
+        lastChatResetDate: new Date(),
+      },
+      update: {
+        chatsToday: used,
+        lastChatResetDate: new Date(),
+      },
     }),
-    1200,
-  ).catch(() => {})
+    700,
+  ).catch(() => {
+    /* DB optional — cookie still isolates users worldwide */
+  })
 }
 
-/**
- * Logged-in quota — user id (session) based. Email spoof se bypass nahi hota.
- */
 export async function consumeLoggedInChat(
-  userId: string,
+  email: string,
+  cookieHeader: string | null,
   timeZone = 'UTC',
-): Promise<QuotaOutcome> {
+) {
   const max = LOGGED_IN_CHATS_PER_DAY
   const today = dateKeyInZone(timeZone)
-  const fromMem = mem.get(userId)?.date === today ? mem.get(userId)!.count : 0
-  const fromDb = await dbCount(userId, timeZone)
-  const current = Math.max(fromMem, fromDb ?? 0)
+  try {
+    const cookie = parseQuotaCookie(cookieHeader, email)
+    const fromCookie = cookie?.date === today ? cookie.count : 0
+    const fromMem = mem.get(email)?.date === today ? mem.get(email)!.count : 0
+    const fromDb = await dbCount(email, today, timeZone)
+    const current = Math.max(fromCookie, fromMem, fromDb ?? 0)
 
-  if (current >= max) {
-    mem.set(userId, { date: today, count: current })
-    return { allowed: false, used: current, max }
+    if (current >= max) {
+      mem.set(email, { date: today, count: current })
+      return {
+        allowed: false,
+        used: current,
+        max,
+        cookie: quotaCookie(email, today, current),
+      }
+    }
+
+    const used = current + 1
+    mem.set(email, { date: today, count: used })
+    await dbWrite(email, used)
+    return {
+      allowed: true,
+      used,
+      max,
+      cookie: quotaCookie(email, today, used),
+    }
+  } catch {
+    return {
+      allowed: true,
+      used: 0,
+      max,
+      cookie: quotaCookie(email, today, 0),
+    }
   }
-
-  const used = current + 1
-  mem.set(userId, { date: today, count: used })
-  await dbWrite(userId, used)
-  return { allowed: true, used, max }
 }

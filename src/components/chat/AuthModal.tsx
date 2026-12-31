@@ -2,13 +2,12 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { 
-  Sparkles, User, Mail, Lock, Eye, EyeOff, CheckCircle,
+  Sparkles, User, Mail, Lock, Eye, EyeOff, 
   ArrowRight, LogIn, UserPlus, X, Rocket,
-  Zap, Camera,
+  CheckCircle, Zap, Camera, Crown, Star,
   Image as ImageIcon
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { login as loginAccount, signup as signupAccount } from '@/lib/apiClient'
 
 interface AuthModalProps {
   isOpen: boolean
@@ -19,6 +18,36 @@ interface AuthModalProps {
   maxChats?: number
   reason?: 'chat_limit' | 'file_attach' // Why modal is showing
 }
+
+interface PlanOption {
+  id: 'free' | 'normal' | 'pro'
+  name: string
+  price: number
+  features: string[]
+  popular?: boolean
+}
+
+const PLAN_OPTIONS: PlanOption[] = [
+  {
+    id: 'free',
+    name: 'Free',
+    price: 0,
+    features: ['10 chats/day', 'Basic AI', '7-day history']
+  },
+  {
+    id: 'normal',
+    name: 'Normal',
+    price: 10,
+    popular: true,
+    features: ['Unlimited chats', 'Advanced AI', '30-day history', 'File upload']
+  },
+  {
+    id: 'pro',
+    name: 'Pro',
+    price: 20,
+    features: ['Everything in Normal', 'GPT-4 & Claude', 'Image gen', 'Voice chat', 'API access']
+  }
+]
 
 export default function AuthModal({ 
   isOpen, 
@@ -37,8 +66,10 @@ export default function AuthModal({
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   
-  // Optional photo preview is only a local preview; account identity is server-owned.
+  // New states for photo & subscription
   const [avatar, setAvatar] = useState('')
+  const [selectedPlan, setSelectedPlan] = useState<string>('free')
+  const [showPlanSelection, setShowPlanSelection] = useState(false)
   
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -84,6 +115,8 @@ export default function AuthModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+    
+    // Validation
     if (!isLoginMode && !name.trim()) {
       setError('Name is required')
       return
@@ -92,32 +125,55 @@ export default function AuthModal({
       setError('Email is required')
       return
     }
-    if (!password || password.length < (isLoginMode ? 1 : 8)) {
-      setError(isLoginMode ? 'Enter your password' : 'Password must be at least 8 characters')
+    if (!password || password.length < 4) {
+      setError('Password must be at least 4 characters')
       return
     }
 
-    setIsLoading(true)
-    try {
-      const result = isLoginMode
-        ? await loginAccount(email.trim(), password)
-        : await signupAccount(name.trim(), email.trim(), password)
-      const userData = {
-        name: result.user.name || result.user.email.split('@')[0],
-        email: result.user.email,
-      }
-      if (isLoginMode) onLogin(userData)
-      else onSignup(userData)
-      onClose()
-      setName('')
-      setEmail('')
-      setPassword('')
-      setAvatar('')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not complete account request')
-    } finally {
-      setIsLoading(false)
+    // If signing up and no plan selected for paid plans, show plan selection
+    if (!isLoginMode && showPlanSelection && selectedPlan === 'free') {
+      // Free plan is valid, continue
     }
+
+    setIsLoading(true)
+    
+    // Simulate API call delay
+    await new Promise(resolve => setTimeout(resolve, 1000))
+    
+    // Save to localStorage for persistence
+    const userData = isLoginMode 
+      ? { name: email.split('@')[0], email }
+      : { name, email, avatar: avatar || undefined }
+    
+    localStorage.setItem('nexus_user', JSON.stringify(userData))
+    
+    // Save subscription choice for new signups
+    if (!isLoginMode) {
+      const subData = {
+        plan: selectedPlan,
+        startDate: new Date().toISOString(),
+        ...(selectedPlan !== 'free' && {
+          endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+          price: selectedPlan === 'normal' ? 10 : 20
+        })
+      }
+      localStorage.setItem('nexus_subscription', JSON.stringify(subData))
+      
+      onSignup(userData)
+    } else {
+      onLogin(userData)
+    }
+    
+    setIsLoading(false)
+    onClose()
+
+    // Reset form
+    setName('')
+    setEmail('')
+    setPassword('')
+    setAvatar('')
+    setSelectedPlan('free')
+    setShowPlanSelection(false)
   }
 
   // Get initials for avatar fallback
@@ -354,10 +410,62 @@ export default function AuthModal({
             </div>
           </div>
 
+          {/* Plan Selection - Only for Signup */}
           {!isLoginMode && (
-            <p className="text-xs leading-relaxed text-gray-400">
-              New accounts start on Free. Paid plans can be selected securely after signup.
-            </p>
+            <div className="space-y-2 sm:space-y-3">
+              <label className="text-xs sm:text-sm text-gray-400 font-medium flex items-center gap-1.5 sm:gap-2">
+                <Crown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-yellow-400" />
+                Choose Your Plan
+              </label>
+              
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+                {PLAN_OPTIONS.map((plan) => (
+                  <button
+                    key={plan.id}
+                    type="button"
+                    onClick={() => setSelectedPlan(plan.id)}
+                    className={`relative p-2 sm:p-3 rounded-lg sm:rounded-xl border transition-all ${
+                      selectedPlan === plan.id
+                        ? 'border-cyan-500 bg-cyan-500/10'
+                        : 'border-gray-700 bg-gray-800/30 hover:border-gray-600'
+                    } ${plan.popular ? 'ring-1 sm:ring-2 ring-yellow-500/30' : ''}`}
+                  >
+                    {plan.popular && (
+                      <span className="absolute -top-1.5 right-1 text-[8px] sm:text-[9px] bg-yellow-500 text-black px-1 sm:px-1.5 py-0.5 rounded-full font-bold">
+                        BEST
+                      </span>
+                    )}
+                    
+                    <div className="text-center">
+                      <div className="text-base sm:text-lg mb-0.5 sm:mb-1">
+                        {plan.id === 'pro' ? '👑' : plan.id === 'normal' ? '⭐' : '🆓'}
+                      </div>
+                      <div className={`font-semibold text-[11px] sm:text-sm ${
+                        selectedPlan === plan.id ? 'text-cyan-400' : 'text-white'
+                      }`}>
+                        {plan.name}
+                      </div>
+                      <div className="text-[10px] sm:text-xs text-gray-400">
+                        ${plan.price}/mo
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              {/* Selected Plan Features */}
+              <div className="bg-gray-800/30 rounded-lg p-2 sm:p-3">
+                <p className="text-[11px] sm:text-xs text-gray-400 mb-1.5 sm:mb-2">Selected plan includes:</p>
+                <ul className="space-y-1">
+                  {PLAN_OPTIONS.find(p => p.id === selectedPlan)?.features.map((feature, idx) => (
+                    <li key={idx} className="text-[11px] sm:text-xs text-gray-300 flex items-center gap-1.5 sm:gap-2">
+                      <CheckCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-green-400 flex-shrink-0" />
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           )}
 
           {/* Error Message */}
@@ -389,7 +497,12 @@ export default function AuthModal({
                 ) : (
                   <>
                     <UserPlus className="w-4 h-4 sm:w-5 sm:h-5 mr-1.5 sm:mr-2" />
-                    Create Free Account
+                    Create {PLAN_OPTIONS.find(p => p.id === selectedPlan)?.name} Account
+                    {selectedPlan !== 'free' && (
+                      <span className="ml-auto text-[11px] sm:text-xs opacity-75">
+                        (${PLAN_OPTIONS.find(p => p.id === selectedPlan)?.price}/mo)
+                      </span>
+                    )}
                   </>
                 )}
                 <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 ml-auto" />
