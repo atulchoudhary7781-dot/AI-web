@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { normalizeEmail } from '@/lib/userQuota'
+import { getSessionUser } from '@/lib/authSession'
+import { verifyCsrf } from '@/lib/csrf'
+import { dbConfigured } from '@/lib/env'
 
 type StoredMessage = {
   id: string
@@ -17,12 +19,7 @@ type StoredSession = {
 }
 
 function dbEnabled() {
-  const url = process.env.DATABASE_URL || ''
-  if (!url) return false
-  const lower = url.toLowerCase()
-  if (lower.includes('localhost') || lower.includes('127.0.0.1')) return false
-  if (lower.includes('user:pass@')) return false
-  return true
+  return dbConfigured()
 }
 
 async function loadDb() {
@@ -69,13 +66,14 @@ function clipSessions(input: unknown): StoredSession[] {
 }
 
 export async function GET(request: NextRequest) {
-  const email = normalizeEmail(request.nextUrl.searchParams.get('email'))
-  if (!email) return NextResponse.json({ sessions: [], synced: false }, { status: 400 })
+  // Identity sirf session cookie se — query me email bhej ke kisi ka history padhna band.
+  const authUser = await getSessionUser(request.headers.get('cookie'))
+  if (!authUser) return NextResponse.json({ sessions: null, synced: false }, { status: 401 })
   const db = await loadDb()
   if (!db) return NextResponse.json({ sessions: null, synced: false })
   try {
     const user = await db.user.findUnique({
-      where: { email },
+      where: { id: authUser.id },
       include: { chats: { orderBy: { updatedAt: 'desc' }, take: 50 } },
     })
     if (!user) return NextResponse.json({ sessions: [], synced: true })
@@ -94,18 +92,18 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  const csrf = verifyCsrf(request)
+  if (!csrf.ok) return csrf.response
+
+  const authUser = await getSessionUser(request.headers.get('cookie'))
+  if (!authUser) return NextResponse.json({ ok: false, synced: false }, { status: 401 })
+
   const body = await request.json().catch(() => null)
-  const email = normalizeEmail(body?.email)
-  if (!email) return NextResponse.json({ ok: false, synced: false }, { status: 400 })
   const sessions = clipSessions(body?.sessions)
   const db = await loadDb()
   if (!db) return NextResponse.json({ ok: true, synced: false })
   try {
-    const user = await db.user.upsert({
-      where: { email },
-      create: { email, name: email.split('@')[0] },
-      update: {},
-    })
+    const user = { id: authUser.id }
     await db.chat.deleteMany({ where: { userId: user.id } })
     if (sessions.length) {
       await db.chat.createMany({

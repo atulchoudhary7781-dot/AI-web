@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Check, Eye, EyeOff, Loader2, Sparkles } from 'lucide-react'
 import SiteHeader from '@/components/layout/SiteHeader'
 import { saveSessionUser } from '@/lib/session'
+import { signup } from '@/lib/apiClient'
 
 export default function SignupPage() {
   const router = useRouter()
@@ -41,8 +42,8 @@ export default function SignupPage() {
       setError('Please enter a valid email address')
       return
     }
-    if (!password || password.length < 6) {
-      setError('Password must be at least 6 characters')
+    if (!password || password.length < 8) {
+      setError('Password must be at least 8 characters')
       return
     }
     if (password !== confirmPassword) {
@@ -56,11 +57,11 @@ export default function SignupPage() {
 
     setIsLoading(true)
     try {
-      await new Promise((resolve) => setTimeout(resolve, 600))
-      saveSessionUser({ name: name.trim(), email: email.trim() })
+      const { user } = await signup(name.trim(), email.trim(), password)
+      saveSessionUser({ name: user.name || '', email: user.email, role: user.role })
       router.push('/home')
-    } catch {
-      setError('Failed to create account')
+    } catch (err: any) {
+      setError(err?.message || 'Failed to create account')
     } finally {
       setIsLoading(false)
     }
@@ -129,9 +130,9 @@ export default function SignupPage() {
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="At least 6 characters"
+                  placeholder="At least 8 characters"
                   required
-                  minLength={6}
+                  minLength={8}
                   autoComplete="new-password"
                   className="input-dark with-icon-right"
                 />

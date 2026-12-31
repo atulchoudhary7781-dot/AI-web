@@ -11,6 +11,7 @@ import {
 import { isImageFile, isTextLikeFile } from '@/lib/fileTypes'
 import { DEFAULT_MODEL_ID, WORKING_MODELS } from '@/lib/models'
 import { getSessionUser } from '@/lib/session'
+import { getCsrfToken } from '@/lib/apiClient'
 import { useUiLang } from '@/lib/uiLang'
 
 interface ChatMessage {
@@ -346,9 +347,10 @@ export default function FullScreenChat({
     setIsTyping(true)
 
     try {
+      const csrfToken = await getCsrfToken()
       const res = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-csrf-token': csrfToken },
         credentials: 'same-origin',
         body: JSON.stringify(payload),
       })
