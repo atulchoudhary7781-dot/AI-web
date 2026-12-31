@@ -1,119 +1,61 @@
+import { createHash, randomBytes } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
-import { v4 as uuidv4 } from 'uuid'
-import { sendPasswordResetEmail } from '@/lib/email'
-import { validateEmail, sanitizeString, checkForDangerousContent } from '@/lib/security'
 import { db } from '@/lib/db'
+import { dbConfigured } from '@/lib/env'
+import { sendPasswordResetEmail } from '@/lib/email'
+import { verifyCsrf } from '@/lib/csrf'
+import { validateEmail } from '@/lib/security'
+import { rateLimit, rateLimitHeaders, hashKey } from '@/lib/rateLimit'
+import { clientIp } from '@/lib/requestIdentity'
 
-// Rate limiting for password reset (prevent email enumeration attacks)
-const resetAttempts = new Map<string, { count: number; lastAttempt: number }>()
-const MAX_ATTEMPTS = 3
-const ATTEMPT_WINDOW = 15 * 60 * 1000 // 15 minutes
+export const runtime = 'nodejs'
+
+const RESET_REQUEST_LIMIT = { limit: 3, windowMs: 15 * 60_000 }
+const GENERIC_MESSAGE = 'If an account exists with this email, a password reset link has been sent.'
 
 export async function POST(request: NextRequest) {
+  const csrf = verifyCsrf(request)
+  if (!csrf.ok) return csrf.response
+  if (!dbConfigured()) return NextResponse.json({ error: 'Accounts are not enabled on this deployment yet.' }, { status: 503 })
+  if (!(process.env.RESEND_API_KEY || '').trim() || !(process.env.EMAIL_FROM || '').trim()) {
+    return NextResponse.json({ error: 'Password reset email is not configured yet.' }, { status: 503 })
+  }
+
+  let body: any
+  try { body = await request.json() } catch { return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 }) }
+  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 })
+
+  const emailResult = validateEmail(body.email)
+  if (!emailResult.valid) return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 })
+  const email = emailResult.value as string
+  const ip = clientIp(request) || 'unknown'
+  const ipLimit = await rateLimit(`password-reset-ip:${ip}`, RESET_REQUEST_LIMIT, { failClosed: true })
+  const emailLimit = await rateLimit(`password-reset-email:${hashKey(email)}`, RESET_REQUEST_LIMIT, { failClosed: true })
+  if (!ipLimit.allowed || !emailLimit.allowed) {
+    const limit = !ipLimit.allowed ? ipLimit : emailLimit
+    return NextResponse.json({ error: 'Too many reset requests. Please wait and try again.' }, { status: 429, headers: rateLimitHeaders(limit) })
+  }
+
   try {
-    const body = await request.json()
-    
-    // Validate and sanitize email
-    const emailValidation = validateEmail(body.email)
-    if (!emailValidation.valid) {
-      return NextResponse.json(
-        { error: 'Please provide a valid email address' },
-        { status: 400 }
-      )
-    }
-    
-    const email = emailValidation.value
-    
-    // Check for suspicious content (basic bot detection)
-    const userAgent = request.headers.get('user-agent') || ''
-    if (checkForDangerousContent(email) || checkForDangerousContent(userAgent)) {
-      console.warn('Suspicious activity detected in forgot-password:', { email, userAgent })
-      // Still return success to prevent enumeration, but log it
-    }
-    
-    // Rate limiting per IP to prevent abuse
-    const ip = request.headers.get('x-forwarded-for') || 'unknown'
-    const now = Date.now()
-    const attempts = resetAttempts.get(ip)
-    
-    if (attempts && now - attempts.lastAttempt < ATTEMPT_WINDOW) {
-      if (attempts.count >= MAX_ATTEMPTS) {
-        return NextResponse.json({
-          success: true,
-          message: 'If an account exists with this email, a password reset link has been sent.',
-          note: 'Rate limited' // Hidden from user in production
-        })
-      }
-      attempts.count++
-      attempts.lastAttempt = now
-    } else {
-      resetAttempts.set(ip, { count: 1, lastAttempt: now })
-    }
+    const user = await db.user.findUnique({ where: { email }, select: { id: true, email: true } })
+    if (!user) return NextResponse.json({ success: true, message: GENERIC_MESSAGE }, { status: 202 })
 
-    // Find user by email
-    const user = await db.user.findUnique({
-      where: { email }
-    })
-
-    // Always return success to prevent email enumeration attacks
-    // Even if user doesn't exist, we say "reset email sent"
-    if (!user) {
-      return NextResponse.json({
-        success: true,
-        message: 'If an account exists with this email, a password reset link has been sent.'
-      })
-    }
-    
-    // Generate reset token
-    const token = uuidv4()
-    const expiresAt = new Date()
-    expiresAt.setHours(expiresAt.getHours() + 1) // Token expires in 1 hour
-
-    // Delete any existing reset tokens for this user
-    await db.passwordReset.deleteMany({
-      where: { userId: user.id }
-    })
-
-    // Create new password reset token
+    const token = randomBytes(32).toString('base64url')
+    const expiresAt = new Date(Date.now() + 60 * 60_000)
+    await db.passwordReset.deleteMany({ where: { userId: user.id } })
     await db.passwordReset.create({
-      data: {
-        userId: user.id,
-        token,
-        expiresAt
-      }
+      data: { userId: user.id, token: createHash('sha256').update(token).digest('hex'), expiresAt },
     })
 
-    // Send password reset email using Resend
-    const emailResult = await sendPasswordResetEmail(email, token)
+    const sent = await sendPasswordResetEmail(email, token)
+    if (!sent.success) {
+      await db.passwordReset.deleteMany({ where: { userId: user.id } }).catch(() => {})
+      return NextResponse.json({ error: 'Could not send the reset email. Please try again later.' }, { status: 503 })
+    }
 
-    // Log for development/debugging
-    const resetUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/auth/reset-password?token=${token}`
-    
-    console.log('=== PASSWORD RESET REQUEST ===')
-    console.log(`User: ${email}`)
-    console.log(`Reset URL: ${resetUrl}`)
-    console.log(`Email Service Result:`, emailResult)
-    console.log('================================')
-
-    return NextResponse.json({
-      success: true,
-      message: emailResult.success 
-        ? 'If an account exists with this email, a password reset link has been sent.'
-        : 'Reset link prepared (check logs for dev mode)',
-      emailSent: emailResult.success,
-      // Include dev info in development mode
-      ...(process.env.NODE_ENV === 'development' && !emailResult.success && { 
-        resetUrl,
-        token,
-        devNote: 'Resend not configured - see .env.example'
-      })
-    })
-
+    return NextResponse.json({ success: true, message: GENERIC_MESSAGE }, { status: 202 })
   } catch (error) {
-    console.error('Forgot Password Error:', error)
-    return NextResponse.json(
-      { error: 'Failed to process request' },
-      { status: 500 }
-    )
+    console.error('Forgot-password request failed:', error instanceof Error ? error.message : 'unknown')
+    return NextResponse.json({ error: 'Could not process the request. Please try again later.' }, { status: 500 })
   }
 }
