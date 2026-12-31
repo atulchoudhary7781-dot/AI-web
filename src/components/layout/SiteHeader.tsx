@@ -5,7 +5,8 @@ import { usePathname, useRouter } from 'next/navigation'
 import { LogOut, Menu, Sparkles, User, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { clearSessionUser, getSessionUser, type SessionUser } from '@/lib/session'
+import { clearSessionUser, saveSessionUser, type SessionUser } from '@/lib/session'
+import { fetchMe, logout as serverLogout } from '@/lib/apiClient'
 import { useUiLang } from '@/lib/uiLang'
 
 function userInitial(user: SessionUser) {
@@ -33,9 +34,26 @@ export default function SiteHeader() {
   ]
 
   useEffect(() => {
-    setUser(getSessionUser())
-    setReady(true)
+    let cancelled = false
+    fetchMe()
+      .then(({ user: me }) => {
+        if (cancelled) return
+        if (me) {
+          const cached: SessionUser = { name: me.name || me.email.split('@')[0], email: me.email, role: me.role }
+          saveSessionUser(cached)
+          setUser(cached)
+        } else {
+          clearSessionUser()
+          setUser(null)
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setReady(true)
+      })
     setMenuOpen(false)
+    return () => {
+      cancelled = true
+    }
   }, [pathname])
 
   useEffect(() => {
@@ -47,7 +65,9 @@ export default function SiteHeader() {
     return () => document.removeEventListener('pointerdown', onDoc)
   }, [menuOpen])
 
-  const logout = () => {
+  const logout = async () => {
+    // Server session revoke (cookie clear server par hota hai)
+    await serverLogout().catch(() => {})
     clearSessionUser()
     setUser(null)
     setMenuOpen(false)

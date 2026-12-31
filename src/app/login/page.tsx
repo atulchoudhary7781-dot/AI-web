@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Eye, EyeOff, Loader2, Sparkles } from 'lucide-react'
 import SiteHeader from '@/components/layout/SiteHeader'
 import { saveSessionUser } from '@/lib/session'
+import { login } from '@/lib/apiClient'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -34,11 +35,12 @@ export default function LoginPage() {
 
     setIsLoading(true)
     try {
-      await new Promise((resolve) => setTimeout(resolve, 600))
-      saveSessionUser({ name: email.split('@')[0], email: email.trim() })
-      router.push('/home')
-    } catch {
-      setError('Invalid email or password')
+      const { user } = await login(email.trim(), password)
+      saveSessionUser({ name: user.name || email.split('@')[0], email: user.email, role: user.role })
+      // Admin ho to seedha admin panel
+      router.push(user.role === 'admin' ? '/admin' : '/home')
+    } catch (err: any) {
+      setError(err?.message || 'Invalid email or password')
     } finally {
       setIsLoading(false)
     }
