@@ -6,7 +6,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   Bot, Check, ChevronDown, Copy, FileText, Mic, Paperclip, Send,
-  Sparkles, StopCircle, ThumbsDown, ThumbsUp, User, X
+  Sparkles, StopCircle, ThumbsDown, ThumbsUp, User, Volume2, VolumeX, X
 } from 'lucide-react'
 import { isImageFile, isTextLikeFile } from '@/lib/fileTypes'
 import { DEFAULT_MODEL_ID, WORKING_MODELS } from '@/lib/models'
