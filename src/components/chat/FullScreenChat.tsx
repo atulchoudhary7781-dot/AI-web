@@ -102,6 +102,7 @@ export default function FullScreenChat({
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [attached, setAttached] = useState<AttachedFile | null>(null)
   const [listening, setListening] = useState(false)
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null)
   const [modelId, setModelId] = useState(DEFAULT_MODEL_ID)
   const [showModels, setShowModels] = useState(false)
   const [statusNote, setStatusNote] = useState('')
@@ -111,6 +112,12 @@ export default function FullScreenChat({
   useEffect(() => {
     setDailyLimit(false)
   }, [userEmail, isLoggedIn])
+
+  useEffect(() => () => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel()
+    }
+  }, [])
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -385,6 +392,36 @@ export default function FullScreenChat({
     } catch { /* ignore */ }
   }
 
+  const handleSpeak = (content: string, id: string) => {
+    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+      showNote('Read-aloud voice is not supported in this browser')
+      return
+    }
+    if (speakingMessageId === id) {
+      window.speechSynthesis.cancel()
+      setSpeakingMessageId(null)
+      return
+    }
+
+    window.speechSynthesis.cancel()
+    const speechText = content
+      .replace(/```[\w-]*\n?([\s\S]*?)```/g, '$1')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/^\s*[-+*]\s+/gm, '')
+      .replace(/[`*_~>#]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (!speechText) return
+
+    const utterance = new SpeechSynthesisUtterance(speechText.slice(0, 12000))
+    utterance.lang = navigator.language || 'en-IN'
+    utterance.onend = () => setSpeakingMessageId(null)
+    utterance.onerror = () => setSpeakingMessageId(null)
+    window.speechSynthesis.speak(utterance)
+    setSpeakingMessageId(id)
+  }
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
@@ -435,6 +472,8 @@ export default function FullScreenChat({
                   message={message}
                   copied={copiedId === message.id}
                   onCopy={() => handleCopy(message.content, message.id)}
+                  speaking={speakingMessageId === message.id}
+                  onSpeak={() => handleSpeak(message.content, message.id)}
                   onRecommend={handleSend}
                   recommendDisabled={!canChat || limitLocked || isTyping}
                 />
@@ -612,10 +651,14 @@ export default function FullScreenChat({
 function MessageActions({
   copied,
   onCopy,
+  onSpeak,
+  speaking = false,
   align = 'start',
 }: {
   copied: boolean
   onCopy: () => void
+  onSpeak?: () => void
+  speaking?: boolean
   align?: 'start' | 'end'
 }) {
   return (
@@ -629,6 +672,18 @@ function MessageActions({
         {copied ? <Check className="h-4 w-4 text-green-400" /> : <Copy className="h-4 w-4" />}
         {copied ? 'Copied' : 'Copy'}
       </button>
+      {onSpeak && (
+        <button
+          type="button"
+          onClick={onSpeak}
+          className="composer-tool inline-flex min-h-10 items-center gap-2 rounded-full px-3.5 py-2 text-xs font-semibold text-slate-300 hover:text-white"
+          aria-label={speaking ? 'Stop reading answer aloud' : 'Read answer aloud'}
+          title={speaking ? 'Stop reading' : 'Read aloud'}
+        >
+          {speaking ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          {speaking ? 'Stop' : 'Listen'}
+        </button>
+      )}
       {align === 'start' && (
         <>
           <button type="button" className="composer-tool rounded-full p-2.5 text-slate-400 hover:text-white" aria-label="Like">
@@ -716,12 +771,16 @@ function MessageBubble({
   message,
   copied,
   onCopy,
+  onSpeak,
+  speaking = false,
   onRecommend,
   recommendDisabled = false,
 }: {
   message: ChatMessage
   copied: boolean
   onCopy: () => void
+  onSpeak?: () => void
+  speaking?: boolean
   onRecommend?: (text: string) => void
   recommendDisabled?: boolean
 }) {
@@ -753,7 +812,7 @@ function MessageBubble({
                 ))}
               </div>
             )}
-            <MessageActions copied={copied} onCopy={onCopy} />
+            <MessageActions copied={copied} onCopy={onCopy} onSpeak={onSpeak} speaking={speaking} />
           </div>
         </div>
       </article>
