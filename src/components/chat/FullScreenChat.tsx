@@ -436,9 +436,10 @@ export default function FullScreenChat({
     setIsTyping(true)
 
     try {
+      const csrfToken = await getCsrfToken()
       const res = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-csrf-token': csrfToken },
         credentials: 'same-origin',
         body: JSON.stringify(payload),
       })

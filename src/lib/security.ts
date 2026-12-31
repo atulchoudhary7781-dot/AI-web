@@ -19,6 +19,8 @@ interface ValidationResult {
 
 interface SanitizeOptions {
   maxLength?: number
+  /** @deprecated Kept for existing callers; special characters are preserved by default. */
+  allowSpecialChars?: boolean
   allowNewlines?: boolean
   trim?: boolean
   lowercase?: boolean
