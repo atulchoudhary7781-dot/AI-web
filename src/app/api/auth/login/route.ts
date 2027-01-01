@@ -53,6 +53,7 @@ export async function POST(request: NextRequest) {
     const challenge = await db.otpChallenge.create({
       data: {
         email,
+        userId: user.id,
         purpose: 'login',
         codeHash: hashOtp(email, 'login', code),
         expiresAt: new Date(Date.now() + OTP_TTL_MS),

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import SiteHeader from '@/components/layout/SiteHeader'
 import { getSessionUser, saveSessionUser } from '@/lib/session'
+import { fetchMe, requestEmailVerificationOtp, requestPasswordChangeOtp, verifyAccountOtp } from '@/lib/apiClient'
 
 function readSavedUser() {
   if (typeof window === 'undefined') return { name: '', email: '' }
@@ -30,7 +31,12 @@ export default function ProfilePage() {
   const [notice, setNotice] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
-  const [twoFactor, setTwoFactor] = useState(false)
+  const [passwordOtp, setPasswordOtp] = useState('')
+  const [passwordChangePending, setPasswordChangePending] = useState(false)
+  const [passwordChangeLoading, setPasswordChangeLoading] = useState(false)
+  const [emailOtp, setEmailOtp] = useState('')
+  const [emailVerifyPending, setEmailVerifyPending] = useState(false)
+  const [emailVerifyLoading, setEmailVerifyLoading] = useState(false)
   const [emailVerified, setEmailVerified] = useState(false)
   const [showDeactivateModal, setShowDeactivateModal] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
@@ -40,15 +46,24 @@ export default function ProfilePage() {
   const avatarInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    const session = getSessionUser()
-    setIsLoggedIn(!!session)
-    const saved = session || readSavedUser()
-    setUserName(saved.name)
-    setUserEmail(saved.email)
-    setTwoFactor(localStorage.getItem('nexus_2fa') === 'on')
-    setEmailVerified(localStorage.getItem('nexus_email_verified') === '1')
+    let cancelled = false
+    fetchMe().then(({ user }) => {
+      if (cancelled) return
+      setIsLoggedIn(Boolean(user))
+      if (user) {
+        setUserName(user.name || '')
+        setUserEmail(user.email)
+        setEmailVerified(user.emailVerified)
+      } else {
+        const cached = getSessionUser() || readSavedUser()
+        setUserName(cached.name)
+        setUserEmail(cached.email)
+        setEmailVerified(false)
+      }
+    })
     const avatar = localStorage.getItem('nexus_avatar')
     if (avatar) setAvatarUrl(avatar)
+    return () => { cancelled = true }
   }, [])
 
   const flash = (text: string) => {
@@ -86,26 +101,71 @@ export default function ProfilePage() {
     reader.readAsDataURL(file)
   }
 
-  const handleUpdatePassword = () => {
-    if (currentPassword.length < 4) return flash('Enter your current password')
-    if (newPassword.length < 4) return flash('New password must be at least 4 characters')
-    setCurrentPassword('')
-    setNewPassword('')
-    flash('Password updated')
+  const handleUpdatePassword = async () => {
+    if (currentPassword.length < 1) return flash('Enter your current password')
+    if (newPassword.length < 8) return flash('New password must be at least 8 characters')
+    setPasswordChangeLoading(true)
+    try {
+      const result = await requestPasswordChangeOtp(currentPassword, newPassword)
+      setPasswordChangePending(true)
+      setPasswordOtp('')
+      flash(result.message)
+    } catch (error: any) {
+      flash(error?.message || 'Could not start the password change')
+    } finally {
+      setPasswordChangeLoading(false)
+    }
   }
 
-  const handleVerifyEmail = () => {
-    if (!userEmail.includes('@')) return flash('Enter an email first')
-    localStorage.setItem('nexus_email_verified', '1')
-    setEmailVerified(true)
-    flash(`Verification sent to ${userEmail}`)
+  const handleConfirmPasswordChange = async () => {
+    if (!/^\d{6}$/.test(passwordOtp)) return flash('Enter the six-digit code')
+    setPasswordChangeLoading(true)
+    try {
+      const result = await verifyAccountOtp(userEmail, passwordOtp, 'password-change')
+      setPasswordChangePending(false)
+      setPasswordOtp('')
+      setCurrentPassword('')
+      setNewPassword('')
+      flash(result.message || 'Password changed successfully')
+    } catch (error: any) {
+      flash(error?.message || 'The code is invalid or expired')
+    } finally {
+      setPasswordChangeLoading(false)
+    }
   }
 
-  const handleTwoFactor = () => {
-    const next = !twoFactor
-    setTwoFactor(next)
-    localStorage.setItem('nexus_2fa', next ? 'on' : 'off')
-    flash(next ? 'Two-factor authentication enabled' : 'Two-factor authentication disabled')
+  const handleVerifyEmail = async () => {
+    setEmailVerifyLoading(true)
+    try {
+      const result = await requestEmailVerificationOtp()
+      if (result.alreadyVerified) {
+        setEmailVerified(true)
+        return flash('Your email is already verified')
+      }
+      setEmailVerifyPending(true)
+      setEmailOtp('')
+      flash(result.message)
+    } catch (error: any) {
+      flash(error?.message || 'Could not send the verification code')
+    } finally {
+      setEmailVerifyLoading(false)
+    }
+  }
+
+  const handleConfirmEmail = async () => {
+    if (!/^\d{6}$/.test(emailOtp)) return flash('Enter the six-digit code')
+    setEmailVerifyLoading(true)
+    try {
+      await verifyAccountOtp(userEmail, emailOtp, 'email-verification')
+      setEmailVerified(true)
+      setEmailVerifyPending(false)
+      setEmailOtp('')
+      flash('Email verified successfully')
+    } catch (error: any) {
+      flash(error?.message || 'The code is invalid or expired')
+    } finally {
+      setEmailVerifyLoading(false)
+    }
   }
 
   const handleDeactivateAccount = async () => {
@@ -245,20 +305,39 @@ export default function ProfilePage() {
                   <input
                     type="email"
                     value={userEmail}
-                    onChange={(e) => setUserEmail(e.target.value)}
-                    placeholder="e.g. atul@email.com"
-                    className="input-dark placeholder:text-slate-500"
+                    readOnly
+                    aria-readonly="true"
+                    className="input-dark placeholder:text-slate-500 opacity-80"
                   />
                   {!emailVerified && (
-                    <div className="mt-2 p-3 rounded-lg bg-amber-500/10 border border-amber-400/20">
-                      <p className="text-sm text-amber-300 mb-2">Verify your email to unlock all features</p>
-                      <button
-                        type="button"
-                        onClick={handleVerifyEmail}
-                        className="px-4 py-2 border border-amber-400/30 text-amber-300 hover:bg-amber-500/10 rounded-lg text-sm font-medium"
-                      >
-                        Send Verification Email
-                      </button>
+                    <div className="mt-2 space-y-3 rounded-lg border border-amber-400/20 bg-amber-500/10 p-3">
+                      <p className="text-sm text-amber-300">Verify this account email with a one-time code.</p>
+                      {!emailVerifyPending ? (
+                        <button
+                          type="button"
+                          onClick={handleVerifyEmail}
+                          disabled={emailVerifyLoading}
+                          className="px-4 py-2 border border-amber-400/30 text-amber-300 hover:bg-amber-500/10 rounded-lg text-sm font-medium disabled:opacity-60"
+                        >
+                          {emailVerifyLoading ? 'Sending code…' : 'Send verification code'}
+                        </button>
+                      ) : (
+                        <div className="space-y-2">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            maxLength={6}
+                            value={emailOtp}
+                            onChange={event => setEmailOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                            placeholder="Six-digit code"
+                            className="input-dark text-center tracking-[0.4em]"
+                          />
+                          <button type="button" onClick={handleConfirmEmail} disabled={emailVerifyLoading || emailOtp.length !== 6} className="px-4 py-2 rounded-lg border border-emerald-400/30 text-emerald-300 disabled:opacity-60">
+                            {emailVerifyLoading ? 'Verifying…' : 'Verify email'}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -284,50 +363,46 @@ export default function ProfilePage() {
               </div>
 
               <div className="space-y-4">
-                <div className="space-y-2">
-                  <label className="block text-sm font-medium text-gray-300">Current Password</label>
-                  <input
-                    type="password"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="Enter current password"
-                    className="input-dark placeholder:text-slate-500"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="block text-sm font-medium text-gray-300">New Password</label>
-                  <input
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Enter new password"
-                    className="input-dark placeholder:text-slate-500"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleUpdatePassword}
-                  className="px-6 py-2.5 bg-white/[0.06] hover:bg-white/[0.1] text-gray-300 border border-white/[0.1] rounded-xl text-sm font-medium"
-                >
-                  Update Password
-                </button>
+                {!passwordChangePending ? (
+                  <>
+                    <div className="space-y-2">
+                      <label className="block text-sm font-medium text-gray-300">Current Password</label>
+                      <input type="password" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} placeholder="Enter current password" autoComplete="current-password" className="input-dark placeholder:text-slate-500" />
+                    </div>
+                    <div className="space-y-2">
+                      <label className="block text-sm font-medium text-gray-300">New Password</label>
+                      <input type="password" value={newPassword} onChange={event => setNewPassword(event.target.value)} placeholder="Enter new password (8+ characters)" autoComplete="new-password" minLength={8} className="input-dark placeholder:text-slate-500" />
+                    </div>
+                    <button type="button" onClick={handleUpdatePassword} disabled={passwordChangeLoading} className="px-6 py-2.5 bg-white/[0.06] hover:bg-white/[0.1] text-gray-300 border border-white/[0.1] rounded-xl text-sm font-medium disabled:opacity-60">
+                      {passwordChangeLoading ? 'Sending code…' : 'Update Password'}
+                    </button>
+                  </>
+                ) : (
+                  <div className="space-y-3 rounded-xl border border-violet-400/20 bg-violet-500/5 p-4">
+                    <p className="text-sm text-violet-200">Enter the one-time code sent to {userEmail}. Password will change only after the code is verified.</p>
+                    <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={passwordOtp} onChange={event => setPasswordOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="Six-digit code" className="input-dark text-center tracking-[0.4em]" />
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={handleConfirmPasswordChange} disabled={passwordChangeLoading || passwordOtp.length !== 6} className="px-4 py-2 rounded-lg border border-violet-400/30 text-violet-200 disabled:opacity-60">
+                        {passwordChangeLoading ? 'Verifying…' : 'Verify code & change password'}
+                      </button>
+                      <button type="button" onClick={() => { setPasswordChangePending(false); setPasswordOtp('') }} className="px-4 py-2 text-sm text-gray-400 underline">Cancel</button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="pt-4 border-t border-white/[0.08]">
                   <div className="flex items-center justify-between gap-4 py-2">
                     <div>
                       <p className="font-medium text-white">Two-Factor Authentication</p>
-                      <p className="text-sm text-gray-500 mt-0.5">{twoFactor ? 'Enabled' : 'Add an extra layer of security'}</p>
+                      <p className="text-sm text-gray-500 mt-0.5">Enabled — every password sign-in also needs an email code.</p>
                     </div>
                     <button
                       type="button"
-                      onClick={handleTwoFactor}
-                      className={`px-4 py-2 rounded-lg text-sm font-medium border ${
-                        twoFactor
-                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                          : 'bg-violet-500/10 text-violet-400 border-violet-500/30 hover:bg-violet-500/20'
-                      }`}
+                      disabled
+                      aria-label="Two-factor authentication is always on"
+                      className="px-4 py-2 rounded-lg text-sm font-medium border bg-emerald-500/15 text-emerald-300 border-emerald-500/30 opacity-90"
                     >
-                      {twoFactor ? 'Disable' : 'Enable'}
+                      Always On
                     </button>
                   </div>
                 </div>

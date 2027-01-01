@@ -399,13 +399,23 @@ export const sendPaymentConfirmationEmail = async (
   return sendEmail({ to: email, ...template })
 }
 
-export async function sendEmailOtp(email: string, code: string, purpose: 'signup' | 'login') {
+export async function sendEmailOtp(email: string, code: string, purpose: 'signup' | 'login' | 'password-change' | 'password-reset' | 'email-verification') {
   if (!(process.env.RESEND_API_KEY || '').trim() || !(process.env.EMAIL_FROM || '').trim()) {
     return { success: false, error: 'Email sending is not configured' }
   }
 
-  const subject = purpose === 'signup' ? 'Verify your NEXUS AI email' : 'Your NEXUS AI sign-in code'
-  const action = purpose === 'signup' ? 'verify your email and finish creating your account' : 'sign in to your NEXUS AI account'
+  const emailVerify = purpose === 'signup' || purpose === 'email-verification'
+  const passwordChange = purpose === 'password-change' || purpose === 'password-reset'
+  const subject = emailVerify
+    ? 'Verify your NEXUS AI email'
+    : passwordChange
+      ? purpose === 'password-reset' ? 'Reset your NEXUS AI password' : 'Confirm your NEXUS AI password change'
+      : 'Your NEXUS AI sign-in code'
+  const action = emailVerify
+    ? 'verify your email address'
+    : passwordChange
+      ? purpose === 'password-reset' ? 'reset your NEXUS AI password' : 'confirm your password change'
+      : 'finish signing in to your NEXUS AI account'
   const html = `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#111;background:#f5f5f5;padding:24px"><main style="max-width:480px;margin:auto;background:#fff;border-radius:14px;padding:28px"><h1 style="margin:0 0 12px">NEXUS AI</h1><p>Use this one-time code to ${action}:</p><p style="font-size:32px;font-weight:700;letter-spacing:8px;padding:12px 0">${code}</p><p>This code expires in 10 minutes and can only be used once. If you did not request it, ignore this email.</p></main></body></html>`
   const text = `NEXUS AI one-time code: ${code}\n\nUse this code to ${action}. It expires in 10 minutes and can only be used once. If you did not request it, ignore this email.`
   return sendEmail({ to: email, subject, html, text })

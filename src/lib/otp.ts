@@ -4,11 +4,13 @@ import { requireSecret } from './env'
 export const OTP_TTL_MS = 10 * 60 * 1000
 export const OTP_MAX_ATTEMPTS = 5
 
+export type OtpPurpose = 'signup' | 'login' | 'password-change' | 'password-reset' | 'email-verification'
+
 export function createOtpCode(): string {
   return randomInt(0, 1_000_000).toString().padStart(6, '0')
 }
 
-export function hashOtp(email: string, purpose: 'signup' | 'login', code: string): string {
+export function hashOtp(email: string, purpose: OtpPurpose, code: string): string {
   return createHmac('sha256', requireSecret('SESSION_SECRET'))
     .update(`email-otp|${purpose}|${email}|${code}`)
     .digest('hex')
@@ -16,7 +18,7 @@ export function hashOtp(email: string, purpose: 'signup' | 'login', code: string
 
 export function verifyOtpHash(
   email: string,
-  purpose: 'signup' | 'login',
+  purpose: OtpPurpose,
   code: string,
   expectedHash: string,
 ): boolean {

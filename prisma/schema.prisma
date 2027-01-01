@@ -179,11 +179,12 @@ model Session {
   @@index([expiresAt])
 }
 
-/// One-time email OTP challenges. Codes are HMAC-hashed; signup password is bcrypt-hashed.
+/// One-time email OTP challenges. Codes are HMAC-hashed; purpose controls signup, login, recovery, and account-security actions.
 model OtpChallenge {
   id            String   @id @default(cuid())
   email         String
-  purpose       String   // "signup" | "login"
+  userId        String?
+  purpose       String   // signup, login, password-change, password-reset, email-verification
   codeHash      String
   name          String?
   passwordHash  String?
@@ -193,5 +194,6 @@ model OtpChallenge {
   createdAt     DateTime @default(now())
 
   @@index([email, purpose, createdAt])
+  @@index([userId, purpose, createdAt])
   @@index([expiresAt])
 }

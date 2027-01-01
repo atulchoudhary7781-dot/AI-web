@@ -137,8 +137,29 @@ export async function verifyEmailOtp(email: string, code: string, purpose: 'sign
   return api.post<{ user: SessionUser }>('/api/auth/verify-otp', { email, code, purpose })
 }
 
+export async function verifyAccountOtp(email: string, code: string, purpose: 'password-change' | 'email-verification') {
+  return api.post<{ success: boolean; passwordChanged?: boolean; emailVerified?: boolean; message: string }>('/api/auth/verify-otp', { email, code, purpose })
+}
+
+export async function requestPasswordChangeOtp(currentPassword: string, newPassword: string) {
+  return api.post<{ message: string }>('/api/auth/password-change/request-otp', { currentPassword, newPassword })
+}
+
+export async function requestEmailVerificationOtp() {
+  return api.post<{ message: string; alreadyVerified?: boolean }>('/api/auth/email-verification/request-otp', {})
+}
+
 export async function requestPasswordReset(email: string) {
   return api.post<{ success: boolean; message: string }>('/api/auth/forgot-password', { email })
+}
+
+export async function completePasswordReset(email: string, code: string, newPassword: string) {
+  return api.post<{ success: boolean; passwordReset?: boolean; message: string }>('/api/auth/verify-otp', {
+    email,
+    code,
+    purpose: 'password-reset',
+    newPassword,
+  })
 }
 
 export async function validatePasswordResetToken(token: string) {

@@ -173,6 +173,13 @@ export async function getSessionUser(cookieHeader: string | null): Promise<AuthU
   }
 }
 
+/** Clear cached identity after security-sensitive account changes. */
+export function invalidateUserSessionCache(userId: string) {
+  for (const [key, row] of cache.entries()) {
+    if (row.user.id === userId) cache.delete(key)
+  }
+}
+
 /** Logout / token revoke. */
 export async function destroySession(cookieHeader: string | null) {
   const token = readCookie(cookieHeader, SESSION_COOKIE)
