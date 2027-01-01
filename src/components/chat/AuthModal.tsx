@@ -8,7 +8,7 @@ import {
   Image as ImageIcon
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { login as loginAccount } from '@/lib/apiClient'
+import { login as loginAccount, verifyEmailOtp } from '@/lib/apiClient'
 
 interface AuthModalProps {
   isOpen: boolean
@@ -33,9 +33,12 @@ export default function AuthModal({
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [otpCode, setOtpCode] = useState('')
+  const [otpRequired, setOtpRequired] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
   
   // Optional photo preview is only a local preview; account identity is server-owned.
   const [avatar, setAvatar] = useState('')
@@ -85,7 +88,6 @@ export default function AuthModal({
     e.preventDefault()
     setError('')
     if (!isLoginMode) {
-      // Account creation must always pass through the email OTP verification page.
       window.location.assign('/signup')
       return
     }
@@ -93,24 +95,34 @@ export default function AuthModal({
       setError('Email is required')
       return
     }
-    if (!password) {
+    if (otpRequired && !/^\d{6}$/.test(otpCode)) {
+      setError('Enter the six-digit code sent to your email')
+      return
+    }
+    if (!otpRequired && !password) {
       setError('Enter your password')
       return
     }
 
     setIsLoading(true)
     try {
-      const result = await loginAccount(email.trim(), password)
-      const userData = {
-        name: result.user.name || result.user.email.split('@')[0],
-        email: result.user.email,
+      if (otpRequired) {
+        const { user } = await verifyEmailOtp(email.trim(), otpCode, 'login')
+        onLogin({ name: user.name || user.email.split('@')[0], email: user.email })
+        onClose()
+        setName('')
+        setEmail('')
+        setPassword('')
+        setOtpCode('')
+        setOtpRequired(false)
+        setAvatar('')
+      } else {
+        const result = await loginAccount(email.trim(), password)
+        setOtpRequired(true)
+        setOtpCode('')
+        setPassword('')
+        setMessage(result.message)
       }
-      onLogin(userData)
-      onClose()
-      setName('')
-      setEmail('')
-      setPassword('')
-      setAvatar('')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not complete account request')
     } finally {
@@ -320,6 +332,7 @@ export default function AuthModal({
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                readOnly={otpRequired}
                 placeholder="e.g. atul@email.com"
                 className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 pl-9 sm:pl-11 text-sm sm:text-base text-white placeholder-gray-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/50 outline-none transition-all duration-200"
               />
@@ -327,36 +340,56 @@ export default function AuthModal({
             </div>
           </div>
 
-          {/* Password Field */}
-          <div className="space-y-1.5 sm:space-y-2">
-            <label className="text-xs sm:text-sm text-gray-400 font-medium flex items-center gap-1.5 sm:gap-2">
-              <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-400" />
-              Password
-            </label>
-            <div className="relative">
+          {otpRequired ? (
+            <div className="space-y-1.5 sm:space-y-2">
+              <label className="text-xs sm:text-sm text-gray-400 font-medium flex items-center gap-1.5 sm:gap-2">
+                <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-400" />
+                Six-digit email code
+              </label>
               <input
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
-                className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 pl-9 sm:pl-11 pr-9 sm:pr-11 text-sm sm:text-base text-white placeholder-gray-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/50 outline-none transition-all duration-200"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 text-center text-xl tracking-[0.5em] text-white placeholder-gray-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/50 outline-none transition-all duration-200"
               />
-              <Lock className="absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-500" />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 sm:right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 transition-colors"
-              >
-                {showPassword ? <EyeOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
-              </button>
             </div>
-          </div>
+          ) : (
+            <div className="space-y-1.5 sm:space-y-2">
+              <label className="text-xs sm:text-sm text-gray-400 font-medium flex items-center justify-between gap-1.5 sm:gap-2">
+                <span className="flex items-center gap-1.5 sm:gap-2"><Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-400" />Password</span>
+                <a href="/auth/forgot-password" className="text-cyan-300 underline underline-offset-2">Forgot password?</a>
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 pl-9 sm:pl-11 pr-9 sm:pr-11 text-sm sm:text-base text-white placeholder-gray-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/50 outline-none transition-all duration-200"
+                />
+                <Lock className="absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-500" />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3.5 sm:right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 transition-colors"
+                >
+                  {showPassword ? <EyeOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+                </button>
+              </div>
+            </div>
+          )}
 
           {!isLoginMode && (
             <p className="text-xs leading-relaxed text-gray-400">
               Sign-up continues on the secure page, where you will verify your email with a one-time code.
             </p>
           )}
+
+          {message && <p className="rounded-lg border border-cyan-500/20 bg-cyan-500/10 p-2.5 text-xs text-cyan-200" role="status">{message}</p>}
 
           {/* Error Message */}
           {error && (
@@ -382,7 +415,7 @@ export default function AuthModal({
                 {isLoginMode ? (
                   <>
                     <LogIn className="w-4 h-4 sm:w-5 sm:h-5 mr-1.5 sm:mr-2" />
-                    Login to Continue
+                    {otpRequired ? 'Verify code & continue' : 'Login to Continue'}
                   </>
                 ) : (
                   <>
@@ -395,13 +428,13 @@ export default function AuthModal({
             )}
           </Button>
         </form>
-        {isLoginMode && (
+        {isLoginMode && otpRequired && (
           <button
             type="button"
-            onClick={() => window.location.assign('/login?method=otp')}
+            onClick={() => { setOtpRequired(false); setOtpCode(''); setMessage(''); setError('') }}
             className="px-4 pb-3 text-center text-xs text-cyan-300 underline underline-offset-2"
           >
-            Use an email one-time code instead
+            Back to password
           </button>
         )}
 
